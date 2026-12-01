@@ -1,0 +1,153 @@
+<title>Accelerator Floor Plan</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a reference plan colleagues read before using or building on the tool
+   IDEA an architect's floor plan: each screen is a room, the route walks them in order
+   PICTURE the plan itself: lobby, five phase wings, numbered rooms, locked wing hatched
+   COLOUR the app's own: ink #0D0F10 / white, CDP blue #0095FF, Quantum #E943E9 for Rafeeq, green #4EA72E for outputs
+   TYPE Noto Kufi Arabic throughout (the app's face), weights for hierarchy
+   LAYOUT title and key across the top, plan full width, room directory below; phone stacks rooms in walking order */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d0f10);--ink:light-dark(#0d0f10,#f2f5f8);--muted:light-dark(#4d5866,#9aa6b2);--line:light-dark(#d5dbe2,#2a3036);--wall:light-dark(#0d0f10,#e8edf2);--floor:light-dark(#f6f8fa,#15181b);--blue:#0095ff;--blue-t:light-dark(#e6f4ff,#0b2235);--q:#e943e9;--q-t:light-dark(#fdeafd,#2a1030);--g:#4ea72e;--g-t:light-dark(#ecf6e8,#13240e);--define:light-dark(#e6f4ff,#0d2131);--design:light-dark(#eef0ff,#17183a);--assess:light-dark(#fdeefd,#2a1430);--lock:light-dark(#eef1f4,#1b1f23)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Kufi Arabic",system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.top{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px 48px;align-items:end;margin-bottom:22px}
+h1{font-size:clamp(32px,4.4vw,48px);line-height:1.08;letter-spacing:-.02em;font-weight:600;margin:0 0 10px}
+.lede{color:var(--muted);margin:0;max-width:60ch}
+.key{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:13.5px;color:var(--muted);justify-content:flex-end}
+.key span{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.sw{width:14px;height:14px;border-radius:3px;border:1.5px solid var(--wall)}
+.r{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--q);color:#fff;font-size:11px;font-weight:700;flex:none}
+.o{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:4px;background:var(--g);color:#fff;font-size:12px;font-weight:700;flex:none}
+.plan{border:4px solid var(--wall);border-radius:6px;background:var(--floor);padding:14px;display:grid;gap:14px}
+.wing{border:2px solid var(--wall);border-radius:3px;position:relative;padding:30px 10px 10px}
+.wing>.name{position:absolute;top:6px;left:12px;font-size:13px;font-weight:600;letter-spacing:.01em}
+.wing>.name i{font-style:normal;font-weight:400;color:var(--muted)}
+.lobby{background:var(--bg)}
+.rooms{display:grid;gap:10px;grid-template-columns:repeat(var(--n),minmax(0,1fr))}
+.room{background:var(--bg);border:1.5px solid var(--wall);border-radius:2px;padding:10px 12px 12px;display:flex;flex-direction:column;gap:6px;position:relative}
+.room .no{font-size:12px;font-weight:700;color:var(--blue)}
+.room b{font-weight:600;font-size:15px;line-height:1.3}
+.room p{margin:0;font-size:13px;line-height:1.45;color:var(--muted)}
+.room .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;padding-top:4px}
+.tag{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;line-height:1.3;padding:3px 8px 3px 4px;border-radius:999px}
+.tag.ai{background:var(--q-t)}.tag.out{background:var(--g-t)}
+.door{position:absolute;right:-12px;top:50%;width:13px;height:2px;background:var(--blue);z-index:1}
+.row{display:grid;gap:14px}
+.r1{grid-template-columns:minmax(0,1fr) minmax(0,3fr)}
+.r2{grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1.6fr)}
+.define{background:var(--define)}.design{background:var(--design)}.assess{background:var(--assess)}
+.locked{background:repeating-linear-gradient(135deg,var(--lock) 0 8px,transparent 8px 14px);border-style:dashed}
+.locked .room{border-style:dashed;opacity:.8}
+.route{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:16px;font-size:13px;color:var(--muted)}
+.route b{display:inline-grid;place-items:center;min-width:24px;height:24px;border-radius:50%;background:var(--blue);color:#fff;font-size:12px;font-weight:700;padding:0 4px}
+.route .arr{color:var(--blue)}
+h2{font-size:24px;letter-spacing:-.01em;font-weight:600;margin:0 0 6px}
+.sub{color:var(--muted);margin:0 0 18px;max-width:70ch}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:500;font-size:13px;color:var(--muted);padding:0 14px 10px 0;border-bottom:1.5px solid var(--wall);vertical-align:bottom}
+td{padding:12px 14px 12px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td.n{font-weight:700;color:var(--blue);white-space:nowrap}
+td .ph{display:inline-block;font-size:12px;padding:1px 8px;border-radius:999px;margin-top:4px;white-space:nowrap}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:28px}
+.card{border:1px solid var(--line);border-radius:6px;padding:16px 18px}
+.card h3{font-size:16px;font-weight:600;margin:0 0 6px;display:flex;align-items:center;gap:8px}
+.card p,.card li{font-size:14px;color:var(--muted);margin:0}
+.card ul{margin:0;padding-left:18px}
+.foot{font-size:13px;color:var(--muted);margin-top:24px}
+@media(max-width:900px){.r2{display:contents}.plan>.row>.locked{order:9}.top{grid-template-columns:minmax(0,1fr)}.key{justify-content:flex-start}.r1,.r2{grid-template-columns:minmax(0,1fr)}.cards{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.rooms{grid-template-columns:minmax(0,1fr)!important}.door{display:none}.plan{padding:10px}
+table{font-size:13.5px}.stack thead{display:none}.stack tr{display:grid;padding-block:12px;border-bottom:1px solid var(--line)}.stack td{display:flex;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--muted);flex:0 0 92px;font-size:12.5px}}
+</style>
+
+<div class="band"><div class="wrap">
+  <div class="top">
+    <div>
+      <h1>CDP Learning Accelerator floor plan</h1>
+      <p class="lede">Every screen in the tool as a room, in the order an initiative walks through them. Each room opens once the one before it is finished.</p>
+    </div>
+    <div class="key" aria-label="Key">
+      <span><i class="sw" style="background:var(--define)"></i>Define</span>
+      <span><i class="sw" style="background:var(--design)"></i>Design</span>
+      <span><i class="sw" style="background:var(--assess)"></i>Assess</span>
+      <span><i class="sw locked" style="border-style:dashed"></i>Locked for now</span>
+      <span><i class="r">R</i>Rafeeq suggestion card</span>
+      <span><i class="o">↓</i>File or email produced</span>
+    </div>
+  </div>
+
+  <div class="plan" id="plan" aria-label="Floor plan of the tool"></div>
+  <div class="route" id="route" aria-label="Walking order"></div>
+</div></div>
+
+<div class="band" style="padding-top:8px"><div class="wrap">
+  <h2>Room directory</h2>
+  <p class="sub">What happens in each room, what you must finish to open the next, and where Rafeeq or a file comes in.</p>
+  <div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Room</th><th>What you do</th><th>Next room opens when</th><th>Help and outputs</th></tr></thead><tbody id="dir"></tbody></table></div>
+
+  <div class="cards">
+    <div class="card"><h3>Lobby and side rooms</h3><ul>
+      <li>Home: start a new initiative, see the current one and its next action.</li>
+      <li>Ongoing and Completed Initiatives: open, continue or delete any initiative.</li>
+      <li>Persona Profile: the full definition of a persona, opened from Persona Selection.</li>
+      <li>Edit Learning Path: change units and minutes, opened from Learning Paths.</li></ul></div>
+    <div class="card"><h3><i class="r">R</i>Rafeeq</h3><p>AI assistant on seven cards across six rooms. It only suggests: every change waits for Accept, and the built-in rules work without it. The open chat is switched off for now.</p></div>
+    <div class="card"><h3><i class="o">↓</i>What leaves the building</h3><ul>
+      <li>CDP activities template (Excel or CSV) from room 8.</li>
+      <li>Initiative Design Document from room 12.</li>
+      <li>Hand-off email to the platform vendor from room 12.</li></ul></div>
+  </div>
+  <p class="foot">Initiatives save in each person's own browser. Live tool: cdp-learning-accelerator.onrender.com</p>
+</div></div>
+
+<script>
+{
+const ROOMS = [
+  {n:1, name:'Business Needs', ph:'define', what:'Platform name, business outcomes, critical processes and go-live date.', opens:'Name, at least one outcome and one process, and a go-live date are set.', ai:['Sharpen the business needs']},
+  {n:2, name:'Persona Selection', ph:'define', what:'Choose the CDP personas this platform affects.', opens:'At least one persona is chosen.', ai:['Which personas does this platform affect?']},
+  {n:3, name:'Proficiency Level', ph:'define', what:'Three yes/no questions per capability domain set each persona to Essential, Proficient or Advanced.', opens:'Every persona has a level.', ai:['Recommended levels per persona']},
+  {n:4, name:'Capability Architecture', ph:'define', what:'Review the persona by domain matrix and confirm it.', opens:'The architecture is confirmed. Define is complete.'},
+  {n:5, name:'Learning Modes', ph:'design', what:'Pick learning modes per persona. Modes above the persona\'s level are flagged as not compliant.', opens:'Every persona has at least one learning mode.'},
+  {n:6, name:'Assessment Modes', ph:'assess', what:'Pick how readiness is checked at each level up to the persona\'s.', opens:'Every level has an assessment mode.'},
+  {n:7, name:'Readiness Evidence', ph:'assess', what:'Review the evidence each assessment mode produces and confirm.', opens:'Assessment is confirmed. Assess is complete.'},
+  {n:8, name:'Upload Activities', ph:'design', what:'Download the template, have the vendor fill it in, upload Excel or CSV.', opens:'At least one activity is loaded.', out:['Activities template']},
+  {n:9, name:'Classify', ph:'design', what:'Each activity gets a content type and proficiency, with the reason shown. Override any row.', opens:'No activity is left for review.', ai:['Second opinion on unsure rows']},
+  {n:10, name:'Map Personas', ph:'design', what:'Tick which personas perform each role or activity. Decide on activities above a persona\'s level: unmap, lower or accept.', opens:'Every persona has activities and every above-level decision is made.', ai:['Match roles to personas']},
+  {n:11, name:'Learning Paths', ph:'design', what:'Generate one path per persona on the six-step journey, with timeline and lesson plan. Review each.', opens:'Every path is reviewed and confirmed.', ai:['Polish the wording','Design the lesson plan']},
+  {n:12, name:'Design Document Hand-off', ph:'design', what:'Record deviation decisions and the measurement owner, then hand off to the vendor.', opens:'End of the current tool.', out:['Design Document','Vendor email']}
+];
+const LOCKED = [{name:'Deploy', what:'Deployment Plan'},{name:'Measure', what:'Effectiveness Tracking Plan'}];
+const PH = {define:'Define', design:'Design', assess:'Assess'};
+const by = n => ROOMS.find(r => r.n === n);
+const tags = r => (r.ai||[]).map(t => `<span class="tag ai"><i class="r">R</i>${t}</span>`).join('') + (r.out||[]).map(t => `<span class="tag out"><i class="o">↓</i>${t}</span>`).join('');
+const room = (r, door) => `<div class="room"><span class="no">Room ${r.n}</span><b>${r.name}</b><p>${r.what}</p>${(r.ai||r.out) ? `<div class="tags">${tags(r)}</div>` : ''}${door ? '<i class="door"></i>' : ''}</div>`;
+const wing = (cls, name, note, n, html) => `<div class="wing ${cls}"><span class="name">${name} <i>${note}</i></span><div class="rooms" style="--n:${n}">${html}</div></div>`;
+const rooms = ns => ns.map((n, i) => room(by(n), i < ns.length - 1)).join('');
+
+document.getElementById('plan').innerHTML =
+  `<div class="row r1">
+    ${wing('lobby', 'Lobby', 'entrance', 1, `<div class="room"><span class="no">Entrance</span><b>Home</b><p>Start a new initiative or continue the current one.</p></div><div class="room"><span class="no">Side rooms</span><b>Ongoing · Completed</b><p>Every initiative, to open or delete.</p></div>`)}
+    ${wing('define', 'Phase 1 · Define', 'rooms 1 to 4', 4, rooms([1,2,3,4]))}
+  </div>
+  <div class="row r2">
+    ${wing('design', 'Phase 2 · Design', 'first part', 1, rooms([5]))}
+    ${wing('assess', 'Phase 3 · Assess', 'rooms 6 and 7, between the Design parts', 2, rooms([6,7]))}
+    ${wing('locked', 'Phases 4 and 5', 'locked, not started', 2, LOCKED.map(l => `<div class="room"><span class="no">Locked</span><b>${l.name}</b><p>${l.what}</p></div>`).join(''))}
+  </div>
+  ${wing('design', 'Phase 2 · Design, continued', 'rooms 8 to 12, open once Assess is confirmed', 5, rooms([8,9,10,11,12]))}`;
+
+document.getElementById('route').innerHTML = '<span>Walking order:</span> ' + ROOMS.map(r => `<b title="${r.name}">${r.n}</b>`).join('<span class="arr">→</span>');
+
+document.getElementById('dir').innerHTML = ROOMS.map(r => `<tr>
+  <td class="n" data-l="Room">${r.n}</td>
+  <td data-l="Name"><b style="font-weight:600">${r.name}</b><br><span class="ph" style="background:var(--${r.ph})">${PH[r.ph]}</span></td>
+  <td data-l="What you do">${r.what}</td>
+  <td data-l="Next opens">${r.opens}</td>
+  <td data-l="Help">${tags(r) || '<span style="color:var(--muted)">None</span>'}</td></tr>`).join('');
+}
+</script>
