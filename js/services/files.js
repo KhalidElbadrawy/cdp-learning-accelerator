@@ -27,7 +27,7 @@ export async function readSpreadsheet(file) {
   const XLSX = await loadSheetJS();
   const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
   // Prefer a sheet called "Transactions", else the first sheet.
-  const sheetName = wb.SheetNames.find(n => /transaction/i.test(n)) || wb.SheetNames[0];
+  const sheetName = wb.SheetNames.find(n => /activit|transaction/i.test(n)) || wb.SheetNames[0];
   return XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, raw: false, defval: '' });
 }
 
@@ -54,12 +54,12 @@ function browserDownload(filename, data) {
 export function templateRows() { return [TEMPLATE_COLUMNS, ...TEMPLATE_EXAMPLES]; }
 
 const GUIDE = [
-  ['CDP Learning Accelerator: system transactions template'],
+  ['CDP Learning Accelerator: system activities template'],
   [''],
-  ['Fill in one row per transaction on the Transactions sheet, then upload this file to the tool.'],
+  ['Fill in one row per activity on the Activities sheet, then upload this file to the tool.'],
   ['System module: the platform module or process area, for example Procurement.'],
-  ['Process: the business process the transaction belongs to, for example Purchase to pay.'],
-  ['Transaction: what the user does, starting with a verb, for example Approve Purchase Order.'],
+  ['Process: the business process the activity belongs to, for example Purchase to pay.'],
+  ['Activity: what the user does, starting with a verb, for example Approve Purchase Order.'],
   ['Platform role: the system role that performs it, for example Budget Approver.'],
   [''],
   ['Replace the example rows with your own. Keep the header row as it is.']
@@ -71,11 +71,11 @@ export async function downloadTemplate() {
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.aoa_to_sheet(templateRows());
     ws['!cols'] = [{ wch: 22 }, { wch: 24 }, { wch: 40 }, { wch: 24 }];
-    XLSX.utils.book_append_sheet(wb, ws, 'Transactions');
+    XLSX.utils.book_append_sheet(wb, ws, 'Activities');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(GUIDE), 'How to fill it in');
     const data = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-    return saveFile('CDP transactions template.xlsx', new Uint8Array(data));
+    return saveFile('CDP activities template.xlsx', new Uint8Array(data));
   } catch (e) {
-    return saveFile('CDP transactions template.csv', toCsv(templateRows()));
+    return saveFile('CDP activities template.csv', toCsv(templateRows()));
   }
 }

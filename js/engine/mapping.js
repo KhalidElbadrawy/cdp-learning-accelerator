@@ -100,14 +100,14 @@ export function applyMappingChange(paths, change) {
 // What still blocks path generation for the given personas ({persona, prof}).
 export function mappingIssues(paths, personas) {
   const issues = [];
-  if (!(paths.transactions || []).length) issues.push({ kind: 'upload', text: 'Upload the system transactions first.' });
+  if (!(paths.transactions || []).length) issues.push({ kind: 'upload', text: 'Upload the system activities first.' });
   const review = (paths.transactions || []).filter(txNeedsReview);
-  if (review.length) issues.push({ kind: 'review', text: `${review.length} transaction(s) need a content type and proficiency.` });
+  if (review.length) issues.push({ kind: 'review', text: `${review.length} activit${review.length === 1 ? 'y' : 'ies'} need a content type and proficiency.` });
   personas.forEach(p => {
     const list = personaTransactions(paths, p.persona);
-    if (!list.length) issues.push({ kind: 'unmapped', persona: p.persona, text: `${p.title} has no transactions mapped.` });
+    if (!list.length) issues.push({ kind: 'unmapped', persona: p.persona, text: `${p.title} has no activities mapped.` });
     const open = levelConflicts(paths, p.persona, p.prof).filter(c => !c.decision);
-    if (open.length) issues.push({ kind: 'conflict', persona: p.persona, text: `${p.title}: ${open.length} transaction(s) above ${p.prof} need a decision.` });
+    if (open.length) issues.push({ kind: 'conflict', persona: p.persona, text: `${p.title}: ${open.length} activit${open.length === 1 ? 'y' : 'ies'} above ${p.prof} need a decision.` });
   });
   return issues;
 }

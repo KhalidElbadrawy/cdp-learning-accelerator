@@ -116,30 +116,30 @@ const FAKE = () => {
       await click('button:has-text("Continue to Assess")');
     });
     await step('assessment', async () => { await page.waitForSelector('text=Select Assessment Modes'); await click('button:has-text("Browse") >> nth=0'); await shot('07-assess'); await click('button:has-text("Review readiness evidence")'); });
-    await step('evidence', async () => { await page.waitForSelector('text=Assessment Modes and Readiness Evidence'); await click('button:has-text("Confirm and create learning paths")'); await page.waitForSelector('text=Upload the system transactions'); });
+    await step('evidence', async () => { await page.waitForSelector('text=Assessment Modes and Readiness Evidence'); await click('button:has-text("Confirm and create learning paths")'); await page.waitForSelector('text=Upload the system activities'); });
     await step('template download', async () => { await click('button:has-text("Download the template")'); await page.waitForTimeout(1500); });
     await step('upload transactions', async () => {
       const csv = 'System module,Process,Transaction,Platform role\nProcurement,Purchase to pay,Approve Purchase Order,Budget Approver\nProcurement,Purchase to pay,Create Purchase Requisition,Requester\nProcurement,Sourcing,Evaluate Supplier Bid Response,Procurement Officer\nFinance,Budgeting,Budget Preparation,Finance Planner\nHR,Performance,Performance Calibration,Line Manager\nHR,Performance,Request Feedback,Employee\nHR,Performance,Schedule Check-In,Line Manager\nHR,Talent,Create Individual Development Plan,Employee\nCMS,Publishing,Publish web page,Requester\nCMS,Publishing,Publish web page,Requester\n';
       await page.setInputFiles('#tx-file', { name: 'transactions.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
-      await page.waitForSelector('text=9 transactions read');
+      await page.waitForSelector('text=9 activities read');
       await shot('08-upload');
-      await click('button:has-text("Classify transactions")');
+      await click('button:has-text("Classify activities")');
     });
     await step('classify (built-in)', async () => {
       await page.waitForSelector('text=Content type and proficiency');
-      await page.waitForSelector('text=How each transaction was classified');
+      await page.waitForSelector('text=How each activity was classified');
       if (await page.$('text=AI')) { const t = await page.textContent('main'); if (/Suggest with AI|AI help/.test(t)) throw new Error('AI still on the page'); }
       await shot('09-classify');
-      await page.waitForSelector('text=Every transaction has a content type and proficiency');
+      await page.waitForSelector('text=Every activity has a content type and proficiency');
       await click('button:has-text("Map personas")');
     });
     await step('map personas', async () => {
-      await page.waitForSelector('text=Map personas to transactions');
+      await page.waitForSelector('text=Map personas to activities');
       await page.waitForSelector('text=Suggested mapping');
       await shot('10a-map-suggested');
       await click('button:has-text("Apply all")');
       await page.waitForSelector("text=matches the tool's suggestions");
-      await page.waitForSelector("text=Transactions above the persona's level");
+      await page.waitForSelector("text=Activities above the persona's level");
       await shot('10-map-conflicts');
       // Resolve every open conflict: first one lowered, first unmapped, rest accepted.
       while (await page.$('button[data-how="accept"]')) await click('button[data-how="accept"] >> nth=0');

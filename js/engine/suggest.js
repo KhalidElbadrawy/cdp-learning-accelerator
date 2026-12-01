@@ -37,11 +37,11 @@ export function suggestMapping(paths, people) {
     if (keys.includes('Super users') && !personas.includes('Super users') && personas.some(k => k === 'End users' || k === 'Specialist')) personas.push('Super users');
     const top = scored.sort((a, b) => b.score - a.score)[0];
     const reason = top
-      ? (top.roleWords.length ? `"${role}" matches ${title(top.k)} ("${top.roleWords[0]}")` : `Its transactions match ${title(top.k)} ("${top.txWords[0]}")`) + (personas.includes('Super users') && top.k !== 'Super users' ? '; super users support this role.' : '.')
+      ? (top.roleWords.length ? `"${role}" matches ${title(top.k)} ("${top.roleWords[0]}")` : `Its activities match ${title(top.k)} ("${top.txWords[0]}")`) + (personas.includes('Super users') && top.k !== 'Super users' ? '; super users support this role.' : '.')
       : '';
     // Flag executive leaders on purely routine roles: they rarely perform transactional work.
     const remove = keys.filter(k => k === 'Executive Leader' && paths.roleMap?.[k]?.[role] && !personas.includes(k) && tx.filter(t => t.role === role).every(t => txLevel(t) === 'Essential'));
-    return { role, personas, remove, reason: remove.length && !reason ? 'Executive leaders rarely perform routine transactions.' : reason, confidence: top && top.roleWords.length ? 'high' : 'medium' };
+    return { role, personas, remove, reason: remove.length && !reason ? 'Executive leaders rarely perform routine activities.' : reason, confidence: top && top.roleWords.length ? 'high' : 'medium' };
   }).filter(r => r.personas.length || r.remove.length);
   const transactions = tx.filter(t => !t.role).map(t => {
     const scored = keys.map(k => ({ k, ...scoreRole(k, '', [t.name]) })).filter(x => x.txWords.length);
@@ -105,8 +105,8 @@ export function readinessCheck(doc, init, now = Date.now()) {
   if (!doc.paths.length) add('high', 'Learning paths', 'Learning paths have not been generated.', 'Generate and review the learning paths.');
   if (!init.pathsConfirmed) add('medium', 'Learning paths', 'The learning paths are not confirmed yet.', 'Review every persona\'s path and confirm them.');
   doc.paths.forEach(p => {
-    if (p.totalMinutes > 20 * 60) add('medium', 'Learning paths', `${p.title}'s path is ${p.total}, which is long for ${p.plan.length} transactions.`, 'Check the minutes on its longest steps.');
-    if (p.gaps?.length) add('low', 'Learning paths', `${p.title}: ${p.gaps.length} transaction(s) fall back to default modes.`, 'Select a learning mode for that level on the path.');
+    if (p.totalMinutes > 20 * 60) add('medium', 'Learning paths', `${p.title}'s path is ${p.total}, which is long for ${p.plan.length} activities.`, 'Check the minutes on its longest steps.');
+    if (p.gaps?.length) add('low', 'Learning paths', `${p.title}: ${p.gaps.length} activit${p.gaps.length === 1 ? 'y' : 'ies'} fall back to default modes.`, 'Select a learning mode for that level on the path.');
   });
   const goLive = parseDate(init.needs.goLive);
   if (goLive) {

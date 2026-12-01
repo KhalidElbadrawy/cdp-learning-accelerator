@@ -37,7 +37,7 @@ export function parseTransactionRows(rows) {
   const errors = [], warnings = [];
   if (!Array.isArray(rows) || !rows.length) return { transactions: [], errors: ['The file is empty.'], warnings };
   const head = findHeader(rows);
-  if (!head) return { transactions: [], errors: [`No "Transaction" or "Activity" column found. Use the template columns: ${TEMPLATE_COLUMNS.join(', ')} (the Transaction column can also be called Activity).`], warnings };
+  if (!head) return { transactions: [], errors: [`No "Activity" or "Transaction" column found. Use the template columns: ${TEMPLATE_COLUMNS.join(', ')} (a column called Transaction also works in place of Activity).`], warnings };
   ['module', 'workflow', 'role'].forEach(k => {
     if (head.idx[k] == null) warnings.push(`No "${TEMPLATE_COLUMNS[['module', 'workflow', 'name', 'role'].indexOf(k)]}" column found; that field is left blank.`);
   });
@@ -53,9 +53,9 @@ export function parseTransactionRows(rows) {
     seen.add(key);
     transactions.push(makeTransaction(t));
   }
-  if (blank) warnings.push(`${blank} row(s) without a transaction or activity name were skipped.`);
+  if (blank) warnings.push(`${blank} row(s) without an activity name were skipped.`);
   if (dupes) warnings.push(`${dupes} duplicate row(s) were skipped.`);
-  if (!transactions.length && !errors.length) errors.push('No transactions or activities found under the header row.');
+  if (!transactions.length && !errors.length) errors.push('No activities found under the header row.');
   return { transactions, errors, warnings };
 }
 

@@ -93,7 +93,7 @@ export const FLOW = [
   { screen: 'learning', phase: 'design', label: 'Learning Modes', opens: 'capability' },
   { screen: 'assess', phase: 'assess', label: 'Assessment Modes', opens: 'learning' },
   { screen: 'evidence', phase: 'assess', label: 'Readiness Evidence', opens: 'assess' },
-  { screen: 'upload', phase: 'design', label: 'Upload Transactions', opens: 'assessConfirmed' },
+  { screen: 'upload', phase: 'design', label: 'Upload Activities', opens: 'assessConfirmed' },
   { screen: 'classify', phase: 'design', label: 'Content Type and Proficiency', opens: 'upload' },
   { screen: 'map', phase: 'design', label: 'Map Personas', opens: 'classified' },
   { screen: 'paths', phase: 'design', label: 'Learning Paths', opens: 'mapped' },

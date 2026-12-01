@@ -36,7 +36,7 @@ function sharedBackend(db) {
     async list() { const q = await col.get(); return q.docs.map(decode).filter(Boolean); },
     async save(init) {
       const json = JSON.stringify(init);
-      if (json.length > MAX_DOC_BYTES) throw new Error('This initiative is too large to save. Remove unused transactions and try again.');
+      if (json.length > MAX_DOC_BYTES) throw new Error('This initiative is too large to save. Remove unused activities and try again.');
       await col.doc(init.id).set({ json, name: init.needs?.name || '', updatedAt: new Date().toISOString() });
     },
     async remove(id) { await col.doc(id).delete(); },

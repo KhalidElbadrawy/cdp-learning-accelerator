@@ -58,7 +58,7 @@ export const PHRASES = [
 ];
 
 // Transaction upload template (shared with the platform vendor).
-export const TEMPLATE_COLUMNS = ['System module', 'Process', 'Transaction', 'Platform role'];
+export const TEMPLATE_COLUMNS = ['System module', 'Process', 'Activity', 'Platform role'];
 export const TEMPLATE_EXAMPLES = [
   ['Procurement', 'Purchase to pay', 'Approve Purchase Order', 'Budget Approver'],
   ['Procurement', 'Purchase to pay', 'Create Purchase Requisition', 'Requester'],
@@ -77,7 +77,7 @@ export const JOURNEY = [
     fixed: { asset: 'Awareness microlearning', where: 'LMS', minutes: [3, 5] } },
   { n: 2, key: 'role', title: 'Clarify the role', voice: 'I know my part and what is expected of me', source: 'fixed',
     fixed: { asset: 'Role microlearning', where: 'LMS', minutes: [3, 5] } },
-  { n: 3, key: 'build', title: 'Build proficiency', voice: 'I learn my transactions in small steps, then practise until they feel familiar', source: 'modes',
+  { n: 3, key: 'build', title: 'Build proficiency', voice: 'I learn my activities in small steps, then practise until they feel familiar', source: 'modes',
     indicative: { Essential: ['In-app walkthroughs, step-by-step guidance', 'In-app'], Proficient: ['Role-based eLearning, guided practice', 'LMS'], Advanced: ['Workshops, scenario discussions', 'Instructor-led'] } },
   { n: 4, key: 'confidence', title: 'Build confidence', voice: 'I handle my own processes without help', source: 'modes',
     indicative: { Essential: ['Contextual help, tooltips', 'In-app'], Proficient: ['Simulations, scenarios', 'LMS'], Advanced: ['SME clinics, coaching', 'Instructor-led'] } },
@@ -100,10 +100,10 @@ export const TIMELINE_WEEKS = [-6, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5];
 export const PERSONA_PLAN = {
   'Executive Leader': { objective: 'Approve key requests and review adoption dashboards', recognition: 'Persona badge' },
   'People managers': { objective: 'Approve team requests, handle exceptions and delegate approvals', recognition: 'Persona badge' },
-  'Specialist': { objective: 'Run their function’s processes and transactions', recognition: 'Persona badge' },
+  'Specialist': { objective: 'Run their function’s processes and activities', recognition: 'Persona badge' },
   'Technical users': { objective: 'Configure settings, build integrations and maintain the platforms', recognition: 'Certification' },
   'Super users': { objective: 'Resolve colleagues’ issues and escalate what they cannot fix', recognition: 'Certification' },
-  'End users': { objective: 'Create, submit and track their everyday transactions', recognition: 'Persona badge' },
+  'End users': { objective: 'Create, submit and track their everyday activities', recognition: 'Persona badge' },
   'System admins': { objective: 'Manage user access, roles, settings and master data', recognition: 'Certification' },
   'External User': { objective: 'Submit requests and track their status', recognition: 'Persona badge' }
 };

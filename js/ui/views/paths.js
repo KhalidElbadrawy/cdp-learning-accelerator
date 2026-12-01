@@ -19,25 +19,25 @@ export function uploadView(s, init) {
   const tx = init.paths.transactions || [], rep = s.ui.uploadReport;
   return `${flowHeader(init, 'upload')}
   <section class="card">
-    <div class="stack" style="gap:6px"><span class="eyebrow">Create learning paths · Step 1 of 4</span><h2 class="h2">Upload the system transactions or activities</h2>
-      <p class="lead">Upload every system transaction or activity in one spreadsheet with four columns: ${TEMPLATE_COLUMNS.join(', ')}. The Transaction column can also be called Activity. Download the template and share it with the platform vendor to fill in.</p></div>
+    <div class="stack" style="gap:6px"><span class="eyebrow">Create learning paths · Step 1 of 4</span><h2 class="h2">Upload the system activities</h2>
+      <p class="lead">Upload every system activity in one spreadsheet with four columns: ${TEMPLATE_COLUMNS.join(', ')}. A column called Transaction also works in place of Activity. Download the template and share it with the platform vendor to fill in.</p></div>
     <div class="row"><button class="btn ghost" data-act="download-template">${icon('download', 15)} Download the template</button><span class="tiny">Excel workbook with an example sheet and filling-in guide</span></div>
     <label class="drop" id="drop" for="tx-file">
       ${icon('upload', 26, '#66BEFF')}
       <b style="font-weight:500">${tx.length ? 'Upload an updated file' : 'Choose a file or drop it here'}</b>
-      <span class="small">Excel (.xlsx) or CSV. The first sheet, or a sheet named "Transactions", is read.</span>
+      <span class="small">Excel (.xlsx) or CSV. The first sheet, or a sheet named "Activities", is read.</span>
       <input type="file" id="tx-file" accept=".xlsx,.xls,.xlsm,.csv" data-chg="upload-file">
     </label>
     ${when(s.ui.uploading, `<div class="notice"><span class="spinner"></span><span>Reading the file…</span></div>`)}
     ${when(rep && rep.errors && rep.errors.length, () => `<div class="notice warn" role="alert">${icon('alert', 16, '#F5A3F5')}<span>${each(rep.errors, e => esc(e) + '<br>')}</span></div>`)}
-    ${when(rep && rep.ok, () => `<div class="notice ok">${icon('check', 16, '#4EA72E')}<span><b>${plural(rep.count, 'transaction')} read from ${esc(rep.file)}.</b>${rep.kept ? ` ${rep.kept} kept their earlier content type, proficiency and mapping.` : ''}${each(rep.warnings, w => '<br>' + esc(w))}</span></div>`)}
-    ${when(tx.length, () => `<div class="stack" style="gap:8px"><b style="font-weight:500">${plural(tx.length, 'transaction')} loaded</b>
+    ${when(rep && rep.ok, () => `<div class="notice ok">${icon('check', 16, '#4EA72E')}<span><b>${plural(rep.count, 'activity', 'activities')} read from ${esc(rep.file)}.</b>${rep.kept ? ` ${rep.kept} kept their earlier content type, proficiency and mapping.` : ''}${each(rep.warnings, w => '<br>' + esc(w))}</span></div>`)}
+    ${when(tx.length, () => `<div class="stack" style="gap:8px"><b style="font-weight:500">${plural(tx.length, 'activity', 'activities')} loaded</b>
       <div class="table-wrap"><table class="data" style="min-width:640px"><thead><tr>${each(TEMPLATE_COLUMNS, c => `<th>${c}</th>`)}</tr></thead>
       <tbody>${each(tx.slice(0, 8), t => `<tr><td>${esc(t.module)}</td><td>${esc(t.workflow)}</td><td>${esc(t.name)}</td><td>${esc(t.role)}</td></tr>`)}</tbody></table></div>
       ${when(tx.length > 8, `<span class="tiny">Showing 8 of ${tx.length}.</span>`)}</div>`)}
     <hr class="divider">
-    <div class="row between"><span class="small">${tx.length ? 'Each transaction is classified automatically in the next step.' : 'No transactions yet.'}</span>
-      <button class="btn" data-act="go-next" data-screen="classify" ${tx.length ? '' : 'disabled'}>Classify transactions ${icon('arrow', 15)}</button></div>
+    <div class="row between"><span class="small">${tx.length ? 'Each activity is classified automatically in the next step.' : 'No activities yet.'}</span>
+      <button class="btn" data-act="go-next" data-screen="classify" ${tx.length ? '' : 'disabled'}>Classify activities ${icon('arrow', 15)}</button></div>
   </section>`;
 }
 
@@ -51,14 +51,14 @@ export function classifyView(s, init) {
   return `${flowHeader(init, 'classify')}
   <section class="card">
     <div class="stack" style="gap:6px"><span class="eyebrow">Create learning paths · Step 2 of 4</span><h2 class="h2">Content type and proficiency</h2>
-      <p class="lead">Each transaction is mapped to a content type, and the content type sets its proficiency: Judgement &amp; Governance is Advanced, Practice &amp; Observation is Proficient, Procedures is Essential. Change either where it is wrong.</p></div>
+      <p class="lead">Each activity is mapped to a content type, and the content type sets its proficiency: Judgement &amp; Governance is Advanced, Practice &amp; Observation is Proficient, Procedures is Essential. Change either where it is wrong.</p></div>
     <div class="row">${each(byLevel, ([l, n]) => `<span class="chip ${lvlClass(l)}">${l}: ${n}</span>`)}${when(review, `<span class="chip warn">Needs review: ${review}</span>`)}</div>
-    <div class="notice">${icon('info', 18, '#66BEFF')}<span style="flex:1"><b>How each transaction was classified.</b> The tool reads the workbook's signal words and its own extended lists, checks phrases first, and, when a transaction has no signal word, uses its platform role and process, then its action verb. Each row shows the reason.
+    <div class="notice">${icon('info', 18, '#66BEFF')}<span style="flex:1"><b>How each activity was classified.</b> The tool reads the workbook's signal words and its own extended lists, checks phrases first, and, when an activity has no signal word, uses its platform role and process, then its action verb. Each row shows the reason.
       <br><span class="tiny">${conf('high')} high · ${conf('medium')} medium · ${conf('low')} low confidence${conf('none') ? ` · ${conf('none')} need your choice` : ''}. Low confidence rows are worth a quick check.</span></span></div>
     ${rafiqCard(s, 'classify', { heading: 'Second opinion on unsure rows', intro: `Rafeeq reviews the ${tx.filter(t => t.auto.confidence === 'low' || t.auto.type === MANUAL_REVIEW).length} rows the rules are unsure about and suggests a content type for each.`, cta: 'Ask Rafeeq to review', render: renderClassify('classify'), isEmpty: d => !d.items.length })}
     <div class="filters" role="tablist">${each([['all', 'All'], ['review', 'Needs review'], ['low', 'Low confidence'], ['changed', 'Changed by you']], ([k, l]) => `<button class="tab" role="tab" aria-selected="${filter === k}" data-act="ui" data-key="txFilter" data-val="${k}">${l}</button>`)}</div>
     <div class="table-wrap"><table class="data" style="min-width:1000px">
-      <thead><tr><th>Transaction</th><th>Process · role</th><th style="width:30%">Why</th><th>Confidence</th><th>Content type</th><th>Proficiency</th></tr></thead>
+      <thead><tr><th>Activity</th><th>Process · role</th><th style="width:30%">Why</th><th>Confidence</th><th>Content type</th><th>Proficiency</th></tr></thead>
       <tbody>${each(shown, t => `<tr class="${txNeedsReview(t) ? 'hl' : ''}">
           <td><b style="font-weight:500">${esc(t.name)}</b><br><span class="tiny">${esc(t.module)}</span></td>
           <td class="small">${esc(t.workflow || '—')}<br><span class="tiny">${esc(t.role || 'No role')}</span></td>
@@ -71,9 +71,9 @@ export function classifyView(s, init) {
             ${when(!LEVELS.includes(txLevel(t)), '<option selected>To be confirmed</option>')}${each(LEVELS, l => `<option ${txLevel(t) === l ? 'selected' : ''}>${l}</option>`)}</select>
             ${when(t.levelOverride, '<span class="tiny" style="display:block">Changed by you</span>')}</td>
         </tr>`)}</tbody></table></div>
-    ${when(!shown.length, '<p class="small">No transactions match this filter.</p>')}
+    ${when(!shown.length, '<p class="small">No activities match this filter.</p>')}
     <hr class="divider">
-    <div class="row between"><span class="small">${review ? `${plural(review, 'transaction')} still need a content type and proficiency.` : 'Every transaction has a content type and proficiency.'}</span>
+    <div class="row between"><span class="small">${review ? `${plural(review, 'activity', 'activities')} still need a content type and proficiency.` : 'Every activity has a content type and proficiency.'}</span>
       <button class="btn" data-act="go-next" data-screen="map" ${review ? 'disabled' : ''}>Map personas ${icon('arrow', 15)}</button></div>
   </section>`;
 }
@@ -87,10 +87,10 @@ function suggestedMappingPanel(s, init, people) {
   if (!changes.length) return `<div class="notice ok">${icon('check', 16, '#4EA72E')}<span>The mapping matches the tool's suggestions from the persona definitions. Adjust any tick below if your platform differs.</span></div>`;
   return `<div class="notice" style="flex-direction:column;align-items:stretch;gap:10px">
     <div class="row" style="flex-wrap:nowrap;align-items:flex-start">${icon('info', 18, '#66BEFF')}
-      <span style="flex:1"><b>Suggested mapping.</b> The tool matches each platform role and its transactions to the persona definitions (for example "Requester" to Operational End User, "Line Manager" to People Manager) and flags mappings that look wrong. Nothing changes until you apply a suggestion.</span>
+      <span style="flex:1"><b>Suggested mapping.</b> The tool matches each platform role and its activities to the persona definitions (for example "Requester" to Operational End User, "Line Manager" to People Manager) and flags mappings that look wrong. Nothing changes until you apply a suggestion.</span>
       ${when(changes.length > 1, '<button class="btn small" data-act="map-apply">Apply all</button>')}</div>
     ${each(changes, c => `<div class="row" style="border-top:1px solid rgba(0,149,255,.25);padding-top:9px;flex-wrap:wrap">
-      <span style="flex:1 1 420px;min-width:0" class="small"><b style="color:#fff">${c.kind === 'role' ? 'Role' : 'Transaction'}: ${esc(c.kind === 'role' ? c.key : c.label)}</b>
+      <span style="flex:1 1 420px;min-width:0" class="small"><b style="color:#fff">${c.kind === 'role' ? 'Role' : 'Activity'}: ${esc(c.kind === 'role' ? c.key : c.label)}</b>
         ${when(c.add.length, ` · add ${esc(c.add.map(title).join(', '))}`)}${when(c.remove.length, ` · <span style="color:var(--quantum-pale)">remove ${esc(c.remove.map(title).join(', '))}</span>`)}
         <br><span class="tiny">${esc(c.reason)}</span></span>
       <span class="chip ${conf[c.confidence] || 'info'}">${esc(c.confidence)} confidence</span>
@@ -111,34 +111,34 @@ export function mapView(s, init) {
   const head = `<th>${''}</th>${each(people, x => `<th>${esc(x.title)}<br>${levelChip(x.prof)}</th>`)}`;
   return `${flowHeader(init, 'map')}
   <section class="card">
-    <div class="stack" style="gap:6px"><span class="eyebrow">Create learning paths · Step 3 of 4</span><h2 class="h2">Map personas to transactions</h2>
-      <p class="lead">Tick which personas perform each platform role or transaction. Ticking a role maps every transaction with that role; untick a single transaction to leave it out. A transaction's own proficiency decides how it is taught. If it is above the persona's level, you decide what happens below.</p></div>
+    <div class="stack" style="gap:6px"><span class="eyebrow">Create learning paths · Step 3 of 4</span><h2 class="h2">Map personas to activities</h2>
+      <p class="lead">Tick which personas perform each platform role or activity. Ticking a role maps every activity with that role; untick a single activity to leave it out. An activity's own proficiency decides how it is taught. If it is above the persona's level, you decide what happens below.</p></div>
     ${suggestedMappingPanel(s, init, people)}
     ${rafiqCard(s, 'map', { heading: 'Match roles to personas', intro: 'Rafeeq reads each platform role and its activities and suggests which personas perform it, beyond the built-in rules.', cta: 'Suggest with Rafeeq', render: renderMapping('map', k => (people.find(p => p.persona === k) || {}).title || k), isEmpty: d => !d.roles.length })}
     ${when(roles.length, () => `<div class="stack" style="gap:8px"><h3 class="h3">By platform role</h3>
       <div class="table-wrap"><table class="matrix"><thead><tr>${head.replace('<th></th>', '<th>Platform role</th>')}</tr></thead><tbody>
-      ${each(roles, r => `<tr><td>${esc(r)} <span class="tiny">${plural(tx.filter(t => t.role === r).length, 'transaction')}</span></td>${each(people, x => `<td><input type="checkbox" class="check" data-chg="map-role" data-persona="${esc(x.persona)}" data-role="${esc(r)}" ${p.roleMap?.[x.persona]?.[r] ? 'checked' : ''} aria-label="${esc(x.title)} performs ${esc(r)}"></td>`)}</tr>`)}
+      ${each(roles, r => `<tr><td>${esc(r)} <span class="tiny">${plural(tx.filter(t => t.role === r).length, 'activity', 'activities')}</span></td>${each(people, x => `<td><input type="checkbox" class="check" data-chg="map-role" data-persona="${esc(x.persona)}" data-role="${esc(r)}" ${p.roleMap?.[x.persona]?.[r] ? 'checked' : ''} aria-label="${esc(x.title)} performs ${esc(r)}"></td>`)}</tr>`)}
       </tbody></table></div></div>`)}
-    <div class="stack" style="gap:8px"><h3 class="h3">By transaction</h3>
-      <div class="table-wrap" style="max-height:560px;overflow:auto"><table class="matrix"><thead><tr>${head.replace('<th></th>', '<th>Transaction</th>')}</tr></thead><tbody>
+    <div class="stack" style="gap:8px"><h3 class="h3">By activity</h3>
+      <div class="table-wrap" style="max-height:560px;overflow:auto"><table class="matrix"><thead><tr>${head.replace('<th></th>', '<th>Activity</th>')}</tr></thead><tbody>
       ${each(groups, g => `<tr class="grp"><td colspan="${people.length + 1}">${esc(g.k)}</td></tr>${each(g.list, t => `<tr><td>${esc(t.name)} ${levelChip(txLevel(t))}<span class="via">${esc(t.role || 'No role')}</span></td>${each(people, x => {
         const on = isMapped(p, x.persona, t), via = mappedVia(p, x.persona, t);
         const above = on && LEVELS.indexOf(txLevel(t)) > LEVELS.indexOf(x.prof);
         return `<td style="${above ? 'box-shadow:inset 0 0 0 2px rgba(233,67,233,.55);border-radius:6px' : ''}"><input type="checkbox" class="check" data-chg="map-tx" data-persona="${esc(x.persona)}" data-id="${esc(t.id)}" ${on ? 'checked' : ''} aria-label="${esc(x.title)} performs ${esc(t.name)}"><span class="via">${via === 'role' ? 'via role' : (via === 'excluded' ? 'left out' : '')}${above ? ' · above level' : ''}</span></td>`;
       })}</tr>`)}`)}
       </tbody></table></div></div>
-    ${when(conflicts.length, () => `<div class="stack" style="gap:10px"><h3 class="h3">Transactions above the persona's level</h3>
+    ${when(conflicts.length, () => `<div class="stack" style="gap:10px"><h3 class="h3">Activities above the persona's level</h3>
       ${each(conflicts, x => `<div class="card tight" style="border-color:rgba(233,67,233,.45)"><div class="row"><b style="font-weight:500">${esc(x.title)}</b>${levelChip(x.prof)}</div>
         ${each(x.list, c => `<div class="row between" style="border-top:1px solid var(--line-soft);padding-top:10px">
           <span class="small" style="flex:1 1 300px"><b style="color:#fff;font-weight:500">${esc(c.tx.name)}</b> is ${c.txLevel}, while ${esc(x.title)} is ${x.prof}.${c.decision === 'accept' ? ` <span class="chip warn">Accepted: taught with ${c.txLevel} modes, logged as a deviation</span>` : ''}</span>
           <span class="row">${c.decision === 'accept' ? `<button class="btn small ghost" data-act="resolve" data-persona="${esc(x.persona)}" data-id="${esc(c.tx.id)}" data-how="">Undo</button>`
             : `<button class="btn small ghost" data-act="resolve" data-persona="${esc(x.persona)}" data-id="${esc(c.tx.id)}" data-how="unmap">Remove from persona</button>
-               <button class="btn small ghost" data-act="resolve" data-persona="${esc(x.persona)}" data-id="${esc(c.tx.id)}" data-how="lower" title="Changes this transaction's proficiency for every persona">Set transaction to ${x.prof} for everyone</button>
+               <button class="btn small ghost" data-act="resolve" data-persona="${esc(x.persona)}" data-id="${esc(c.tx.id)}" data-how="lower" title="Changes this activity's proficiency for every persona">Set activity to ${x.prof} for everyone</button>
                <button class="btn small" data-act="resolve" data-persona="${esc(x.persona)}" data-id="${esc(c.tx.id)}" data-how="accept">Accept</button>`}</span></div>`)}
       </div>`)}</div>`)}
     <hr class="divider">
     <div class="row between" style="align-items:flex-start">
-      <div class="stack" style="gap:4px">${issues.length ? each(issues, i => `<span class="small" style="color:var(--quantum-pale)">${esc(i.text)}</span>`) : `<span class="small">Ready: ${people.map(x => `${esc(x.title)} ${plural(personaTransactions(p, x.persona).length, 'transaction')}`).join(' · ')}</span>`}</div>
+      <div class="stack" style="gap:4px">${issues.length ? each(issues, i => `<span class="small" style="color:var(--quantum-pale)">${esc(i.text)}</span>`) : `<span class="small">Ready: ${people.map(x => `${esc(x.title)} ${plural(personaTransactions(p, x.persona).length, 'activity', 'activities')}`).join(' · ')}</span>`}</div>
       <button class="btn" data-act="generate" ${issues.length ? 'disabled' : ''}>${icon('spark', 15)} Generate learning paths</button></div>
   </section>`;
 }
@@ -159,7 +159,7 @@ function journey(path, init, s, editable = false) {
     <div class="jcard"><span class="jt">${esc(st.title)}</span><span class="jv">“${esc(st.voice)}”</span>
       <span class="jweeks">${esc(weeks(st.weeks))} <span class="tiny">${esc(dates(st.weeks))}</span></span>
       ${each(st.items, it => `<div class="jitem ${it.edited ? 'edited' : ''}"><span class="jl">${esc(it.label)}</span><span class="jm">${it.kind === 'fixed' ? `<span class="tiny">${itemTime(it)}</span>` : (it.ongoing ? '<span class="tiny">On demand</span>' : !editable ? `<span class="tiny tabular">${itemTime(it)}</span>` : `<label class="tiny" style="display:flex;align-items:center;gap:4px"><input type="number" min="0" step="5" value="${Math.round(it.minutes)}" data-chg="duration" data-persona="${esc(path.persona)}" data-key="${esc(it.kind === 'assessment' ? it.key : it.label)}" aria-label="Minutes for ${esc(it.label)}">min</label>`)}</span>
-        <span class="tiny">${esc(it.where || it.level || '')}${it.txCount ? ` · ${plural(it.txCount, 'transaction')}` : ''}${it.edited && editable ? ` · auto ${it.auto} min <button class="link" style="font-size:10.5px;padding:0" data-act="reset-duration" data-persona="${esc(path.persona)}" data-key="${esc(it.kind === 'assessment' ? it.key : it.label)}">reset</button>` : ''}</span></div>`)}
+        <span class="tiny">${esc(it.where || it.level || '')}${it.txCount ? ` · ${plural(it.txCount, 'activity', 'activities')}` : ''}${it.edited && editable ? ` · auto ${it.auto} min <button class="link" style="font-size:10.5px;padding:0" data-act="reset-duration" data-persona="${esc(path.persona)}" data-key="${esc(it.kind === 'assessment' ? it.key : it.label)}">reset</button>` : ''}</span></div>`)}
       ${when(!st.items.length, '<span class="tiny">No selected mode for this step.</span>')}
       ${when(st.indicative.length, `<span class="tiny">Indicative: ${esc(st.indicative.map(i => i.asset).join('; '))}</span>`)}
       ${when(st.key === 'prove', `<span class="chip warn" style="align-self:flex-start">+ ${esc(path.recognition)}</span>`)}
@@ -194,7 +194,7 @@ export function pathsView(s, init) {
   if (!g.generated) {
     return `${flowHeader(init, 'paths')}<section class="card"><div class="empty">
       <span class="eyebrow">Create learning paths · Step 4 of 4</span><h2>Ready to generate</h2>
-      <p class="small" style="max-width:52ch">${g.mapped ? 'Every persona has its transactions mapped. Generate one learning path per persona on the common six-step journey.' : 'Finish mapping personas to transactions first.'}</p>
+      <p class="small" style="max-width:52ch">${g.mapped ? 'Every persona has its activities mapped. Generate one learning path per persona on the common six-step journey.' : 'Finish mapping personas to activities first.'}</p>
       <button class="btn" data-act="${g.mapped ? 'generate' : 'go'}" data-screen="map">${g.mapped ? `${icon('spark', 15)} Generate learning paths` : 'Go to mapping'}</button></div></section>`;
   }
   const cur = people.find(x => x.persona === s.ui.pathTab) || people[0];
@@ -226,7 +226,7 @@ export function pathsView(s, init) {
         </div>
       </div>
       <p class="small" style="margin:0">${esc(LEVELS.filter(l => path.counts[l]).map(l => `${path.counts[l]} ${l}`).join(' · '))} ${path.plan.length === 1 ? 'activity' : 'activities'}${path.deviations.length ? ` · ${plural(path.deviations.length, 'above-level activity', 'above-level activities')} accepted` : ''}${path.gaps.length ? ` · ${plural(path.gaps.length, 'activity', 'activities')} on default modes` : ''}</p>
-      ${when(path.unusedModes.length, `<div class="notice">${icon('info', 16, '#66BEFF')}<span>Selected but not used: <b>${esc(path.unusedModes.join(', '))}</b>. Each transaction is taught with the modes for its own level, and no transaction mapped to ${esc(cur.title)} is at the level of ${path.unusedModes.length === 1 ? 'this mode' : 'these modes'}.</span></div>`)}
+      ${when(path.unusedModes.length, `<div class="notice">${icon('info', 16, '#66BEFF')}<span>Selected but not used: <b>${esc(path.unusedModes.join(', '))}</b>. Each activity is taught with the modes for its own level, and no activity mapped to ${esc(cur.title)} is at the level of ${path.unusedModes.length === 1 ? 'this mode' : 'these modes'}.</span></div>`)}
       ${journey(path, init, s)}
       ${timeline(path, init)}
     </div>

@@ -35,7 +35,7 @@ export function levelForType(type) {
 export function classifyTransaction(name, context = {}) {
   const text = String(name || '').toLowerCase().trim();
   const out = (type, rule, signals, confidence, reason) => ({ type, level: levelForType(type), rule, signals, confidence, reason });
-  if (!text || !/[a-z]/.test(text)) return out(MANUAL_REVIEW, 'empty', [], 'none', 'No transaction name to read.');
+  if (!text || !/[a-z]/.test(text)) return out(MANUAL_REVIEW, 'empty', [], 'none', 'No activity name to read.');
 
   const approval = hits(MATCHERS.approval, text);
   if (approval.length) return out('Judgement & Governance', 'approval word', approval, 'high', `"${approval[0]}" is an approval word, so it needs a decision.`);
@@ -59,12 +59,12 @@ export function classifyTransaction(name, context = {}) {
     const fromRole = TYPES.map(t => [t, hits(ROLE[t], ctx)]).filter(([, h]) => h.length);
     if (fromRole.length) {
       const [type, sig] = fromRole[0];
-      return out(type, 'role', sig, 'low', `No signal word in the transaction; the role or process ("${sig[0]}") suggests ${type}.`);
+      return out(type, 'role', sig, 'low', `No signal word in the activity; the role or process ("${sig[0]}") suggests ${type}.`);
     }
     const ctxSignals = TYPES.map(t => [t, hits(MATCHERS[t], ctx)]).filter(([, h]) => h.length);
     if (ctxSignals.length) {
       const [type, sig] = ctxSignals[0];
-      return out(type, 'workflow', sig, 'low', `No signal word in the transaction; its process ("${sig[0]}") suggests ${type}.`);
+      return out(type, 'workflow', sig, 'low', `No signal word in the activity; its process ("${sig[0]}") suggests ${type}.`);
     }
   }
 

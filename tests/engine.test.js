@@ -113,14 +113,14 @@ test('parseTransactionRows: an Activity column works like a Transaction column',
     assert.equal(r.transactions[0].role, 'Clerk', h);
   }
   const none = parseTransactionRows([['Module', 'Step'], ['Finance', 'Create invoice']]);
-  assert.match(none.errors[0], /"Transaction" or "Activity"/);
+  assert.match(none.errors[0], /"Activity" or "Transaction"/);
 });
 
 test('parseTransactionRows: header search, duplicates, blanks, missing columns', () => {
   const r = parseTransactionRows([['Intro text'], ['', 'Transaction', 'Role'], ['', 'Create invoice', 'Clerk'], ['', 'Create invoice', 'Clerk'], ['', '', 'Clerk']]);
   assert.equal(r.transactions.length, 1);
   assert.ok(r.warnings.some(w => /duplicate/.test(w)));
-  assert.ok(r.warnings.some(w => /without a transaction or activity name/.test(w)));
+  assert.ok(r.warnings.some(w => /without an activity name/.test(w)));
   assert.ok(r.warnings.some(w => /System module/.test(w)));
   assert.equal(parseTransactionRows([['a', 'b']]).errors.length, 1);
   assert.equal(parseTransactionRows([]).errors.length, 1);

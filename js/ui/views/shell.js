@@ -18,7 +18,7 @@ export const TITLES = {
   needs: 'Business Needs', personas: 'Persona Selection', proficiency: 'Proficiency Level', capability: 'Capability Architecture',
   pathedit: 'Edit Learning Path',
   learning: 'Learning Modes', assess: 'Assessment Modes', evidence: 'Readiness Evidence',
-  upload: 'Upload Transactions', classify: 'Content Type and Proficiency', map: 'Map Personas to Transactions', paths: 'Learning Paths',
+  upload: 'Upload Activities', classify: 'Content Type and Proficiency', map: 'Map Personas to Activities', paths: 'Learning Paths',
   handoff: 'Design Document Hand-off'
 };
 
@@ -86,7 +86,7 @@ const PHASE_STEPS = {
   assess: ['assess', 'evidence']
 };
 const STEP_GATE = { needs: 'needs', personas: 'personas', proficiency: 'proficiency', capability: 'capability', learning: 'learning', assess: 'assess', evidence: 'assessConfirmed', upload: 'upload', classify: 'classified', map: 'mapped', paths: 'reviewed', handoff: 'handoff' };
-const SHORT = { needs: 'Business Needs', personas: 'Persona Selection', proficiency: 'Proficiency Level', capability: 'Capability Architecture', learning: 'Learning Modes', upload: 'Upload Transactions', classify: 'Classify', map: 'Map Personas', paths: 'Generate and Review Paths', handoff: 'Design Document Hand-off', assess: 'Assessment Modes', evidence: 'Readiness Evidence', handoff: 'Design Document Hand-off' };
+const SHORT = { needs: 'Business Needs', personas: 'Persona Selection', proficiency: 'Proficiency Level', capability: 'Capability Architecture', learning: 'Learning Modes', upload: 'Upload Activities', classify: 'Classify', map: 'Map Personas', paths: 'Generate and Review Paths', handoff: 'Design Document Hand-off', assess: 'Assessment Modes', evidence: 'Readiness Evidence', handoff: 'Design Document Hand-off' };
 
 export function stepBar(init, screen) {
   const f = FLOW.find(x => x.screen === screen);

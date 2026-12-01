@@ -13,7 +13,7 @@ export function defaultEmail(init) {
     let s = `- ${p.title} (${p.prof}): learning modes: ${modes}; assessment modes: ${assess}`;
     if (generated) {
       const path = generatePath(init.paths, pathContext(init, p.persona), { durations: init.paths.durations?.[p.persona] });
-      s += `; ${path.plan.length} transactions, about ${formatMinutes(path.totalMinutes)} of learning`;
+      s += `; ${path.plan.length} activities, about ${formatMinutes(path.totalMinutes)} of learning`;
     }
     return s + '.';
   });
@@ -28,13 +28,13 @@ export function defaultEmail(init) {
     `- Started: ${init.started || '[start date]'}. Planned go-live: ${formatDate(n.goLive) || '[go-live date]'}.`,
     `- Personas in scope: ${people.length}.`, '',
     'What we need from you',
-    'Please develop the learning assets in each persona\'s learning path, using the learning modes assigned to them and the transactions mapped to each persona, and make sure every asset meets the quality standards required for its asset type.',
+    'Please develop the learning assets in each persona\'s learning path, using the learning modes assigned to them and the activities mapped to each persona, and make sure every asset meets the quality standards required for its asset type.',
     ...(lines.length ? lines : ['- [Personas and modes]']), '',
     'The assessment modes and readiness evidence in the Design Document show how readiness will be checked, so please design each asset to support that evidence.', '',
     'Next steps',
     '1. Confirm receipt of this email and the Design Document.',
     '2. Share your proposed asset list and delivery plan with milestones by [date].',
-    '3. Raise any questions on the personas, transactions, modes or quality standards before development starts.', '',
+    '3. Raise any questions on the personas, activities, modes or quality standards before development starts.', '',
     'Kind regards,', 'KE', 'CDP Learning Accelerator'
   ].join('\n');
   return { subject, body };
@@ -57,5 +57,5 @@ export function mailtoUrl(to, subject, body, shortBody) {
 
 export function shortEmailBody(init) {
   const people = profiledPersonas(init);
-  return defaultEmail(init).body.replace(/What we need from you[\s\S]*?\n\n/, 'What we need from you\nPlease develop the learning assets in each persona\'s learning path, to the quality standards required for each asset type. The personas, transactions, learning paths and assessment modes are in the attached Design Document:\n' + people.map(p => `- ${p.title} (${p.prof})`).join('\n') + '\n\n');
+  return defaultEmail(init).body.replace(/What we need from you[\s\S]*?\n\n/, 'What we need from you\nPlease develop the learning assets in each persona\'s learning path, to the quality standards required for each asset type. The personas, activities, learning paths and assessment modes are in the attached Design Document:\n' + people.map(p => `- ${p.title} (${p.prof})`).join('\n') + '\n\n');
 }

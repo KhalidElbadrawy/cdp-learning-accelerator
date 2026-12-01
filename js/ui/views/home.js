@@ -32,7 +32,7 @@ export function homeView(s, init) {
       <div class="hero-text">
         <span class="eyebrow">Common Digital Platforms</span>
         <h2 class="hero-title" aria-label="Turn platform change into user adoption."><span class="hm" aria-hidden="true"><span class="hw" style="--i:0">Turn</span></span> <span class="hm" aria-hidden="true"><span class="hw" style="--i:1">platform</span></span> <span class="hm" aria-hidden="true"><span class="hw" style="--i:2">change</span></span> <span class="hm" aria-hidden="true"><span class="hw" style="--i:3">into</span></span> <span class="hm" aria-hidden="true"><span class="hw" style="--i:4">user</span></span> <span class="hm hl-wrap" aria-hidden="true"><span class="hl">adoption.<span class="hline"></span></span><span class="hbox"></span></span></h2>
-        <p class="lead">Define the people, capabilities and learning support every digital platform initiative needs, then turn its system transactions into a learning path for each persona.</p>
+        <p class="lead">Define the people, capabilities and learning support every digital platform initiative needs, then turn its system activities into a learning path for each persona.</p>
         <div class="row" style="gap:16px;margin-top:6px">
           <button class="btn" data-act="start-new">Start a new initiative ${icon('arrow', 15)}</button>
           ${when(cur, `<button class="link" data-act="continue">Resume active work →</button>`)}

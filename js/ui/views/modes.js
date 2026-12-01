@@ -28,7 +28,7 @@ export function learningView(s, init) {
   return `${flowHeader(init, 'learning')}
   <section class="card">
     <div class="stack" style="gap:6px"><h2 class="h2">Assign Learning Modes</h2>
-      <p class="lead">The learning mode inventory by proficiency governs how each persona will learn its system transactions. Each level includes the modes of the levels below it, which are pre-selected. Unticking a suggested mode is fine; picking a mode above the persona's level is flagged "${NON_COMPLIANT}".</p></div>
+      <p class="lead">The learning mode inventory by proficiency governs how each persona will learn its system activities. Each level includes the modes of the levels below it, which are pre-selected. Unticking a suggested mode is fine; picking a mode above the persona's level is flagged "${NON_COMPLIANT}".</p></div>
     ${each(people, p => {
       const list = modesOf(init, p.persona, p.prof), devs = modeDeviations(p.prof, list);
       const top = LEVELS.indexOf(p.prof);
