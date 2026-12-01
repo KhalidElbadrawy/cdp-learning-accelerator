@@ -16,12 +16,14 @@ ANTHROPIC_API_KEY=sk-ant-... npm start      # http://localhost:3000
 ```
 
 ## Rafeeq (AI assistant)
-`server.mjs` serves the app and calls the Anthropic API (Claude Opus 5.5) for Rafeeq.
-The API key stays on the server; the browser only talks to `/api/rafeeq/*`.
-- `ANTHROPIC_API_KEY`: required for Rafeeq; without it the app works and Rafeeq is hidden.
-- `ACCESS_CODE`: optional; visitors enter it once before Rafeeq answers (stops strangers spending your credits).
+`server.mjs` serves the app and sends Rafeeq's requests through the AI connector in `server/ai`.
+Keys stay on the server; the browser only talks to `/api/rafeeq/*`.
+- `RAFEEQ_PROVIDER`: `anthropic` (Claude, the demo default when `ANTHROPIC_API_KEY` is set),
+  `openai` (an organisation's own OpenAI-style LLM) or `off`.
+- Connecting your own model, settings and the connection check (`npm run rafeeq:check`):
+  [docs/rafeeq-integration.md](docs/rafeeq-integration.md).
+- `ACCESS_CODE`: optional; visitors enter it once before Rafeeq answers.
 - `RATE_LIMIT`: optional; Rafeeq requests per visitor IP per 10 minutes (default 40).
-- `RAFEEQ_MODEL`: optional; defaults to `claude-opus-5-5`.
 
 Opened inside claude.ai as an artifact (no server), Rafeeq falls back to the claude.ai permission.
 

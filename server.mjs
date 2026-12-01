@@ -1,64 +1,30 @@
-// Web server for hosting outside claude.ai (e.g. Render): serves the built app and gives Rafeeq
-// access to Claude through the Anthropic API. The API key stays on the server; the browser never
-// sees it.
+// Web server: serves the built app and gives Rafeeq access to an AI model through the connector
+// in server/ai (Claude on the Render demo; an organisation's own OpenAI-style LLM on premises).
+// API keys stay on the server; the browser never sees them.
 //
 // Environment:
-//   ANTHROPIC_API_KEY   required for Rafeeq (without it the app runs and Rafeeq stays hidden)
+//   Rafeeq's model is chosen by RAFEEQ_PROVIDER (anthropic | openai | off) and its settings;
+//   see server/ai/index.mjs and docs/rafeeq-integration.md. Without one, Rafeeq stays hidden.
 //   ACCESS_CODE         optional; when set, visitors must enter it before Rafeeq answers
-//   RAFEEQ_MODEL        optional; defaults to claude-opus-5-5
 //   RATE_LIMIT          optional; Rafeeq requests per visitor IP per 10 minutes (default 40)
-//   PORT                set by Render
+//   PORT                port to listen on (Render sets it)
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import Anthropic from '@anthropic-ai/sdk';
+import { pickProvider, parseJson, SYSTEM, JSON_SYSTEM } from './server/ai/index.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
-const MODEL = process.env.RAFEEQ_MODEL || 'claude-opus-5-5';
 const ACCESS_CODE = process.env.ACCESS_CODE || '';
 const RATE_LIMIT = Number(process.env.RATE_LIMIT) || 40;
 const WINDOW_MS = 10 * 60 * 1000;
 const MAX_BODY = 256 * 1024;
 
-const client = process.env.ANTHROPIC_API_KEY ? new Anthropic() : null;
+const ai = pickProvider();
 
-// ---- Claude ----
-const SYSTEM = 'You are Rafeeq, the learning design assistant in the CDP Learning Accelerator. Follow the instructions in each request exactly.';
-const JSON_SYSTEM = SYSTEM + ' When a request asks for JSON, reply with that JSON only: no prose and no code fences.';
 
-function streamRequest(messages, system, maxTokens) {
-  return client.beta.messages.stream({
-    model: MODEL,
-    max_tokens: maxTokens,
-    system,
-    messages,
-    output_config: { effort: 'medium' },
-    // If Claude declines on a safety-classifier false positive, the API retries on a fallback model.
-    betas: ['server-side-fallback-2026-07-01'],
-    fallbacks: 'default'
-  });
-}
-
-const textOf = msg => msg.content.filter(b => b.type === 'text').map(b => b.text).join('');
-
-function parseJson(text) {
-  const t = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
-  try { return JSON.parse(t); } catch (e) { /* fall through */ }
-  const start = t.search(/[{[]/), end = Math.max(t.lastIndexOf('}'), t.lastIndexOf(']'));
-  if (start >= 0 && end > start) { try { return JSON.parse(t.slice(start, end + 1)); } catch (e) { /* fall through */ } }
-  const err = new Error('invalid_json'); err.code = 'invalid_json'; throw err;
-}
-
-function apiErrorCode(e) {
-  if (e && e.code) return e.code;
-  if (e instanceof Anthropic.RateLimitError) return 'rate_limited';
-  if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) return 'server_key';
-  if (e instanceof Anthropic.APIError && e.status === 529) return 'rate_limited';
-  return 'unavailable';
-}
 
 // ---- Guards ----
 const hits = new Map();
@@ -94,10 +60,10 @@ const sendJson = (res, status, body) => { res.writeHead(status, { 'content-type'
 // ---- API routes ----
 async function handleApi(req, res, url) {
   if (url.pathname === '/api/rafeeq/status' && req.method === 'GET') {
-    return sendJson(res, 200, { available: !!client, needsCode: !!ACCESS_CODE });
+    return sendJson(res, 200, { available: !!ai, needsCode: !!ACCESS_CODE });
   }
   if (req.method !== 'POST' || !['/api/rafeeq/json', '/api/rafeeq/chat'].includes(url.pathname)) return sendJson(res, 404, { error: 'not_found' });
-  if (!client) return sendJson(res, 503, { error: 'not_configured' });
+  if (!ai) return sendJson(res, 503, { error: 'not_configured' });
   if (ACCESS_CODE && !sameCode(req.headers['x-access-code'])) return sendJson(res, 401, { error: 'not_granted' });
   const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
   if (rateLimited(ip)) return sendJson(res, 429, { error: 'rate_limited' });
@@ -108,32 +74,32 @@ async function handleApi(req, res, url) {
   if (url.pathname === '/api/rafeeq/json') {
     const prompt = body.prompt;
     if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 60000) return sendJson(res, 400, { error: 'bad_request' });
+    const ctrl = new AbortController();
+    res.on('close', () => { if (!res.writableEnded) ctrl.abort(); });
     try {
-      const msg = await streamRequest([{ role: 'user', content: prompt }], JSON_SYSTEM, 16000).finalMessage();
-      if (msg.stop_reason === 'refusal') return sendJson(res, 422, { error: 'refused' });
-      return sendJson(res, 200, { data: parseJson(textOf(msg)) });
+      const text = await ai.json({ system: JSON_SYSTEM, prompt, signal: ctrl.signal });
+      return sendJson(res, 200, { data: parseJson(text) });
     } catch (e) {
-      console.error('rafeeq/json', e.status || '', e.message);
-      const code = apiErrorCode(e);
-      return sendJson(res, code === 'rate_limited' ? 429 : 502, { error: code });
+      if (ctrl.signal.aborted) return;
+      console.error('rafeeq/json', ai.name, e.status || '', e.message);
+      const code = e.code || 'unavailable';
+      return sendJson(res, code === 'rate_limited' ? 429 : code === 'refused' ? 422 : 502, { error: code });
     }
   }
 
   // Chat: streams plain text; the client appends chunks as they arrive.
   if (!validMessages(body.messages)) return sendJson(res, 400, { error: 'bad_request' });
-  const stream = streamRequest(body.messages, SYSTEM, 4000);
-  req.on('close', () => { if (!res.writableEnded) stream.abort(); });
+  const ctrl = new AbortController();
+  res.on('close', () => { if (!res.writableEnded) ctrl.abort(); });
   let started = false;
   const start = () => { if (!started) { started = true; res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' }); } };
-  stream.on('text', t => { start(); res.write(t); });
   try {
-    const msg = await stream.finalMessage();
-    if (msg.stop_reason === 'refusal' && !started) return sendJson(res, 422, { error: 'refused' });
+    await ai.chat({ system: SYSTEM, messages: body.messages, signal: ctrl.signal, onText: t => { start(); res.write(t); } });
     start(); res.end();
   } catch (e) {
-    if (stream.aborted || req.destroyed) return;
-    console.error('rafeeq/chat', e.status || '', e.message);
-    if (!started) { const code = apiErrorCode(e); return sendJson(res, code === 'rate_limited' ? 429 : 502, { error: code }); }
+    if (ctrl.signal.aborted || req.destroyed) return;
+    console.error('rafeeq/chat', ai.name, e.status || '', e.message);
+    if (!started) { const code = e.code || 'unavailable'; return sendJson(res, code === 'rate_limited' ? 429 : code === 'refused' ? 422 : 502, { error: code }); }
     res.end();
   }
 }
@@ -160,4 +126,4 @@ http.createServer((req, res) => {
   if (url.pathname.startsWith('/api/')) handleApi(req, res, url).catch(e => { console.error(e); if (!res.headersSent) sendJson(res, 500, { error: 'unavailable' }); });
   else if (req.method === 'GET' || req.method === 'HEAD') serveStatic(req, res, url);
   else { res.writeHead(405); res.end(); }
-}).listen(PORT, () => console.log(`CDP Learning Accelerator on port ${PORT}. Rafeeq: ${client ? `on (${MODEL})` : 'off (no ANTHROPIC_API_KEY)'}${ACCESS_CODE ? ', access code required' : ''}`));
+}).listen(PORT, () => console.log(`CDP Learning Accelerator on port ${PORT}. Rafeeq: ${ai ? `on (${ai.name}, ${ai.model})` : 'off'}${ACCESS_CODE ? ', access code required' : ''}`));

@@ -8,7 +8,8 @@
   "scripts": {
     "start": "node server.mjs",
     "build": "node tools/build.mjs",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "rafeeq:check": "node tools/rafeeq-check.mjs"
   },
   "engines": {
     "node": ">=20"
