@@ -5,11 +5,11 @@
 <style>
 /* VOICE work: a reference plan colleagues read before using or building on the tool
    IDEA an architect's floor plan: each screen is a room, the route walks them in order
-   PICTURE the plan itself: lobby, five phase wings, numbered rooms, locked wing hatched
+   PICTURE the plan itself: lobby, five phase wings, numbered rooms, locked wing hatched; a lower floor holds the services (server, database, AI)
    COLOUR the app's own: ink #0D0F10 / white, CDP blue #0095FF, Quantum #E943E9 for Rafeeq, green #4EA72E for outputs
    TYPE Noto Kufi Arabic throughout (the app's face), weights for hierarchy
    LAYOUT title and key across the top, plan full width, room directory below; phone stacks rooms in walking order */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d0f10);--ink:light-dark(#0d0f10,#f2f5f8);--muted:light-dark(#4d5866,#9aa6b2);--line:light-dark(#d5dbe2,#2a3036);--wall:light-dark(#0d0f10,#e8edf2);--floor:light-dark(#f6f8fa,#15181b);--blue:#0095ff;--blue-t:light-dark(#e6f4ff,#0b2235);--q:#e943e9;--q-t:light-dark(#fdeafd,#2a1030);--g:#4ea72e;--g-t:light-dark(#ecf6e8,#13240e);--define:light-dark(#e6f4ff,#0d2131);--design:light-dark(#eef0ff,#17183a);--assess:light-dark(#fdeefd,#2a1430);--lock:light-dark(#eef1f4,#1b1f23)}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d0f10);--ink:light-dark(#0d0f10,#f2f5f8);--muted:light-dark(#4d5866,#9aa6b2);--line:light-dark(#d5dbe2,#2a3036);--wall:light-dark(#0d0f10,#e8edf2);--floor:light-dark(#f6f8fa,#15181b);--blue:#0095ff;--blue-t:light-dark(#e6f4ff,#0b2235);--q:#e943e9;--q-t:light-dark(#fdeafd,#2a1030);--g:#4ea72e;--g-t:light-dark(#ecf6e8,#13240e);--define:light-dark(#e6f4ff,#0d2131);--design:light-dark(#eef0ff,#17183a);--assess:light-dark(#fdeefd,#2a1430);--lock:light-dark(#eef1f4,#1b1f23);--base:light-dark(#eef2f6,#111417);--db:#0b7a75;--db-t:light-dark(#e3f4f3,#0e2524)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Kufi Arabic",system-ui,sans-serif;overflow-x:clip;margin:0}
@@ -60,6 +60,22 @@ td .ph{display:inline-block;font-size:12px;padding:1px 8px;border-radius:999px;m
 .card p,.card li{font-size:14px;color:var(--muted);margin:0}
 .card ul{margin:0;padding-left:18px}
 .foot{font-size:13px;color:var(--muted);margin-top:24px}
+.stairs{display:flex;align-items:center;gap:10px;margin:14px 0;font-size:13px;color:var(--muted)}
+.stairs::before,.stairs::after{content:"";flex:1;height:0;border-top:2px dashed var(--wall)}
+.stairs b{color:var(--ink);font-weight:600}
+.lower{border:4px solid var(--wall);border-radius:6px;background:repeating-linear-gradient(0deg,var(--base) 0 22px,transparent 22px 23px),var(--floor);padding:14px}
+.lower>.name{font-size:13px;font-weight:600;margin:0 0 10px 2px}
+.lower>.name i{font-style:normal;font-weight:400;color:var(--muted)}
+.svcs{display:grid;gap:10px;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,1.2fr) minmax(0,1fr)}
+.svc{background:var(--bg);border:1.5px solid var(--wall);border-radius:2px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.svc .no{font-size:12px;font-weight:700;color:var(--muted)}
+.svc b{font-weight:600;font-size:15px;line-height:1.3}
+.svc ul{margin:0;padding-left:17px;font-size:13px;line-height:1.5;color:var(--muted)}
+.svc.db{border-color:var(--db);background:var(--db-t)}.svc.db .no{color:var(--db)}
+.svc.ai .no{color:var(--q)}
+.dbi{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:4px;background:var(--db);color:#fff;font-size:11px;font-weight:700;flex:none}
+@media(max-width:900px){.svcs{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(max-width:600px){.svcs{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:900px){.r2{display:contents}.plan>.row>.locked{order:9}.top{grid-template-columns:minmax(0,1fr)}.key{justify-content:flex-start}.r1,.r2{grid-template-columns:minmax(0,1fr)}.cards{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.rooms{grid-template-columns:minmax(0,1fr)!important}.door{display:none}.plan{padding:10px}
 table{font-size:13.5px}.stack thead{display:none}.stack tr{display:grid;padding-block:12px;border-bottom:1px solid var(--line)}.stack td{display:flex;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--muted);flex:0 0 92px;font-size:12.5px}}
@@ -69,7 +85,7 @@ table{font-size:13.5px}.stack thead{display:none}.stack tr{display:grid;padding-
   <div class="top">
     <div>
       <h1>CDP Learning Accelerator floor plan</h1>
-      <p class="lede">Every screen in the tool as a room, in the order an initiative walks through them. Each room opens once the one before it is finished.</p>
+      <p class="lede">Every screen in the tool as a room, in the order an initiative walks through them. Each room opens once the one before it is finished, and every change is saved to one shared database on the floor below.</p>
     </div>
     <div class="key" aria-label="Key">
       <span><i class="sw" style="background:var(--define)"></i>Define</span>
@@ -78,11 +94,35 @@ table{font-size:13.5px}.stack thead{display:none}.stack tr{display:grid;padding-
       <span><i class="sw locked" style="border-style:dashed"></i>Locked for now</span>
       <span><i class="r">R</i>Rafeeq suggestion card</span>
       <span><i class="o">↓</i>File or email produced</span>
+      <span><i class="dbi">DB</i>Shared database</span>
     </div>
   </div>
 
   <div class="plan" id="plan" aria-label="Floor plan of the tool"></div>
   <div class="route" id="route" aria-label="Walking order"></div>
+
+  <div class="stairs" aria-hidden="true"><span>Every room saves automatically to the <b>floor below</b></span></div>
+  <div class="lower" aria-label="Lower floor: services behind the screens">
+    <p class="name">Lower floor <i>services behind the screens, on Render</i></p>
+    <div class="svcs">
+      <div class="svc"><span class="no">Service</span><b>Web server</b><ul>
+        <li>Serves the tool to every browser.</li>
+        <li>Holds the API key and database login; browsers never see them.</li>
+        <li>Limits requests per visitor.</li></ul></div>
+      <div class="svc db"><span class="no"><i class="dbi">DB</i> Shared database · Postgres</span><b>Initiatives, shared by everyone</b><ul>
+        <li>One record per initiative, plus a history of every save, delete and restore.</li>
+        <li>No silent overwrites: if two people edit at once, the later save is refused and that person sees the newer version.</li>
+        <li>Colleagues' changes appear within 15 seconds.</li>
+        <li>Deleted initiatives are kept 90 days and can be restored.</li></ul></div>
+      <div class="svc ai"><span class="no"><i class="r">R</i> AI connector</span><b>Rafeeq's model</b><ul>
+        <li>Claude on this demo.</li>
+        <li>On premises: the organisation's own OpenAI-style LLM, or switched off.</li>
+        <li>The tool writes every prompt and checks every answer.</li></ul></div>
+      <div class="svc"><span class="no"><i class="o">↓</i> In the browser</span><b>Files</b><ul>
+        <li>The activities template, Design Document and vendor email are made on the user's own computer.</li>
+        <li>They are not stored on the server.</li></ul></div>
+    </div>
+  </div>
 </div></div>
 
 <div class="band" style="padding-top:8px"><div class="wrap">
@@ -93,7 +133,7 @@ table{font-size:13.5px}.stack thead{display:none}.stack tr{display:grid;padding-
   <div class="cards">
     <div class="card"><h3>Lobby and side rooms</h3><ul>
       <li>Home: start a new initiative, see the current one and its next action.</li>
-      <li>Ongoing and Completed Initiatives: open, continue or delete any initiative.</li>
+      <li>Ongoing and Completed Initiatives: everyone's initiatives, to open, continue or delete; Recently deleted at the bottom restores any deleted in the last 90 days.</li>
       <li>Persona Profile: the full definition of a persona, opened from Persona Selection.</li>
       <li>Edit Learning Path: change units and minutes, opened from Learning Paths.</li></ul></div>
     <div class="card"><h3><i class="r">R</i>Rafeeq</h3><p>AI assistant on seven cards across six rooms. It only suggests: every change waits for Accept, and the built-in rules work without it. The open chat is switched off for now.</p></div>
@@ -102,7 +142,7 @@ table{font-size:13.5px}.stack thead{display:none}.stack tr{display:grid;padding-
       <li>Initiative Design Document from room 12.</li>
       <li>Hand-off email to the platform vendor from room 12.</li></ul></div>
   </div>
-  <p class="foot">Initiatives save in each person's own browser. Live tool: cdp-learning-accelerator.onrender.com</p>
+  <p class="foot">Initiatives are shared by everyone who uses the site. There is no sign-in yet, so anyone with the link can see and change them. Live tool: cdp-learning-accelerator.onrender.com</p>
 </div></div>
 
 <script>
@@ -131,7 +171,7 @@ const rooms = ns => ns.map((n, i) => room(by(n), i < ns.length - 1)).join('');
 
 document.getElementById('plan').innerHTML =
   `<div class="row r1">
-    ${wing('lobby', 'Lobby', 'entrance', 1, `<div class="room"><span class="no">Entrance</span><b>Home</b><p>Start a new initiative or continue the current one.</p></div><div class="room"><span class="no">Side rooms</span><b>Ongoing · Completed</b><p>Every initiative, to open or delete.</p></div>`)}
+    ${wing('lobby', 'Lobby', 'entrance', 1, `<div class="room"><span class="no">Entrance</span><b>Home</b><p>Start a new initiative or continue the current one. A banner moves anything saved only in this browser into the shared space.</p></div><div class="room"><span class="no">Side rooms</span><b>Ongoing · Completed</b><p>Everyone's initiatives, to open or delete. Recently deleted ones can be restored.</p></div>`)}
     ${wing('define', 'Phase 1 · Define', 'rooms 1 to 4', 4, rooms([1,2,3,4]))}
   </div>
   <div class="row r2">
