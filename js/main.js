@@ -1,5 +1,5 @@
 // Entry point: picks the screen view, renders it, and routes DOM events to the actions.
-import { state, subscribe, active, render } from './ui/store.js';
+import { state, subscribe, active, render, allowed, say } from './ui/store.js';
 import { boot } from './ui/store.js';
 import { clicks, changes, inputs, handleUpload } from './ui/actions.js';
 import { createRepository } from './services/storage.js';
@@ -15,13 +15,25 @@ import { wireJourneys } from './ui/journey.js';
 import { playHeroIntro, HERO_INTRO_MS } from './ui/heroIntro.js';
 import { askPanel, fabMarkup } from './ui/views/rafiq.js';
 import { rafiqAvailable } from './services/rafiq.js';
+import { checkSession } from './services/session.js';
+import { loginView, passwordView } from './ui/views/auth.js';
+import { adminView } from './ui/views/admin.js';
+import { submits, authClicks, authChanges, setSignedInHandler, loadAdmin } from './ui/authActions.js';
 
 const VIEWS = {
   dash: homeView, ongoing: listView, done: listView, repo: repoView,
   needs: needsView, personas: personasView, proficiency: proficiencyView, capability: capabilityView,
   learning: learningView, assess: assessView, evidence: evidenceView,
-  upload: uploadView, classify: classifyView, map: mapView, paths: pathsView, pathedit: pathEditView, handoff: handoffView
+  upload: uploadView, classify: classifyView, map: mapView, paths: pathsView, pathedit: pathEditView, handoff: handoffView,
+  admin: s => {
+    if (!s.auth.user || s.auth.user.role !== 'admin') return homeView(s, active());
+    if (!s.admin.users && !s.admin.loading) { state.admin.loading = true; loadAdmin('users').finally(() => { state.admin.loading = false; }); }
+    return adminView(s);
+  },
+  password: s => (s.auth.user ? passwordView(s, { required: false }) : homeView(s, active()))
 };
+Object.assign(clicks, authClicks);
+Object.assign(changes, authChanges);
 const FLOW_SCREENS = ['needs', 'personas', 'proficiency', 'capability', 'learning', 'assess', 'evidence', 'upload', 'classify', 'map', 'paths', 'pathedit', 'handoff'];
 
 const root = document.getElementById('app');
@@ -41,6 +53,8 @@ function view(s) {
 }
 
 function paint(s) {
+  if (s.auth.mode === 'signed-out') { root.innerHTML = loginView(s) + (s.toast ? `<div class="toast" role="status">${esc(s.toast)}</div>` : ''); focusFirst('#login-user'); return; }
+  if (s.auth.mode === 'signed-in' && s.auth.user.mustChange) { root.innerHTML = passwordView(s, { required: true }); focusFirst('#pw-current'); return; }
   if (!s.ready) { root.innerHTML = `<div class="empty" style="min-height:60vh;justify-content:center"><span class="spinner"></span><span class="small">Loading your initiatives…</span></div>`; return; }
   // Keep focus and caret position across re-renders.
   const entering = s.screen !== shownScreen;
@@ -52,6 +66,7 @@ function paint(s) {
     ${askPanel(s)}
     ${s.toast ? `<div class="toast" role="status">${esc(s.toast)}</div>` : ''}`;
   [...root.querySelectorAll('.table-wrap, .paper-wrap, .journey')].forEach((x, i) => { const v = scrollers[i]; if (v) { const [t, l] = v.split(':'); x.scrollTop = +t; x.scrollLeft = +l; } });
+  applyPermissions(root);
   wireJourneys(root);
   const sinceEnter = performance.now() - enteredAt;
   if (s.screen === 'dash' && sinceEnter < HERO_INTRO_MS) playHeroIntro(root, sinceEnter);
@@ -67,6 +82,20 @@ function paint(s) {
 // The "Ask Rafeeq" chat is switched off for now: Rafeeq only helps polish work through the
 // suggestion cards on each screen. Set to true to bring the chat back.
 const RAFEEQ_CHAT = false;
+
+function focusFirst(sel) {
+  const el = root.querySelector(sel);
+  if (el && !root.contains(document.activeElement)) el.focus();
+}
+
+// Removes buttons for actions the signed-in account may not use. Cosmetic only: the server refuses
+// them anyway.
+function applyPermissions(el) {
+  if (!state.auth.user) return;
+  const drop = sel => el.querySelectorAll(sel).forEach(x => x.remove());
+  if (!allowed('create')) drop('[data-act="start-new"]');
+  if (!allowed('delete')) drop('[data-key="confirmDelete"]:not([data-val=""]), [data-act="delete-init"], [data-act="show-deleted"], [data-act="restore-init"]');
+}
 
 // "Ask Rafeeq" lives outside #app so redraws never restart its entrance animation.
 let fab = null, fabShown = false;
@@ -116,12 +145,46 @@ root.addEventListener('drop', e => {
   if (f) handleUpload(f);
 });
 
+// Forms (sign-in, passwords, admin panel) are handled in script.
+root.addEventListener('submit', e => {
+  const f = e.target.closest('form[data-submit]');
+  if (!f) return;
+  e.preventDefault();
+  if (submits[f.dataset.submit]) submits[f.dataset.submit](f);
+});
+// Any request that finds the session gone brings back the sign-in page.
+window.addEventListener('cdp:signed-out', () => {
+  if (state.auth.mode !== 'signed-in') return;
+  state.auth = { mode: 'signed-out', error: 'You were signed out (inactive for a while, or the admin changed your account). Sign in again.' };
+  render();
+});
+
 // Enter sends a message to Rafeeq (Shift+Enter adds a line).
 root.addEventListener('keydown', e => {
   if (e.target.id === 'rafiq-input' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); clicks['rafiq-send'](); }
 });
 
+// Start: with sign-in on, nothing loads until someone has signed in and set their own password.
+let started = false;
+function startApp() {
+  if (started) return;
+  started = true;
+  // Rafeeq appears only where a model can be reached (not in a downloaded copy) and the account may use it.
+  rafiqAvailable().then(on => { if (on && allowed('rafeeq')) { state.rafiq = { ...state.rafiq, on: true }; render(); } });
+  createRepository().then(boot).catch(() => { state.ready = true; render(); });
+}
+setSignedInHandler(user => {
+  if (user.mustChange) { render(); return; }
+  state.screen = 'dash';
+  render();
+  startApp();
+  say(`Signed in as ${user.displayName} (${user.id}).`);
+});
 render();
-// Rafeeq appears only where Claude can be reached (not in a downloaded copy).
-rafiqAvailable().then(on => { if (on) { state.rafiq = { ...state.rafiq, on: true }; render(); } });
-createRepository().then(boot).catch(() => { state.ready = true; render(); });
+checkSession().then(sess => {
+  if (sess.mode === 'none') { state.auth = { mode: 'none' }; startApp(); return; }
+  if (sess.mode === 'signed-out') { state.auth = { mode: 'signed-out', adminReady: sess.adminReady }; render(); return; }
+  state.auth = { mode: 'signed-in', user: sess.user, rafeeqUsedToday: sess.rafeeqUsedToday };
+  render();
+  if (!sess.user.mustChange) startApp();
+}).catch(() => { state.auth = { mode: 'none' }; startApp(); });

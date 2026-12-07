@@ -15,3 +15,5 @@ services:
         sync: false   # Render asks for the value when you apply the blueprint
       - key: DATABASE_URL
         sync: false   # the Postgres database's Internal Database URL
+      - key: ADMIN_INITIAL_PASSWORD
+        sync: false   # first password of the admin account AD-001; changed at first sign-in

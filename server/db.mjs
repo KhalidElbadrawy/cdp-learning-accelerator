@@ -5,6 +5,9 @@
 //   initiatives          one row per initiative: its JSON, a version number and a soft-delete time
 //   initiative_history   every save and delete, so any initiative can be restored
 //
+// Every call takes the signed-in user (or null when sign-in is off). A user whose scope is 'own'
+// sees and changes only the initiatives they created; the caller checks the other permissions.
+//
 // Each save carries the version the browser last saw. If someone else saved in between, the save
 // is refused with a conflict, so nobody silently overwrites a colleague's work.
 //
@@ -33,7 +36,11 @@ const MIGRATIONS = [
      data           jsonb NOT NULL,
      at             timestamptz NOT NULL DEFAULT now()
    )`,
-  `CREATE INDEX IF NOT EXISTS initiative_history_by_initiative ON initiative_history (initiative_id, seq DESC)`
+  `CREATE INDEX IF NOT EXISTS initiative_history_by_initiative ON initiative_history (initiative_id, seq DESC)`,
+  // Who created and last changed each initiative, and who made each change (user IDs; empty when sign-in is off).
+  `ALTER TABLE initiatives ADD COLUMN IF NOT EXISTS created_by text`,
+  `ALTER TABLE initiatives ADD COLUMN IF NOT EXISTS updated_by text`,
+  `ALTER TABLE initiative_history ADD COLUMN IF NOT EXISTS user_id text`
 ];
 
 export const ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
@@ -68,24 +75,33 @@ export async function openStore(env = process.env) {
 
   const row = r => ({ id: r.id, version: r.version, data: r.data, updatedAt: r.updated_at, deletedAt: r.deleted_at });
 
+  const own = u => !!(u && u.role !== 'admin' && u.scope === 'own');
+  const forbidden = () => Object.assign(new Error('forbidden'), { code: 'forbidden' });
+
   return {
-    kind: 'postgres',
-    async list() {
-      const { rows } = await pool.query(`SELECT id, version, data, updated_at, deleted_at FROM initiatives WHERE deleted_at IS NULL ORDER BY updated_at DESC`);
+    kind: 'postgres', pool,
+    async list(user) {
+      const { rows } = own(user)
+        ? await pool.query(`SELECT id, version, data, updated_at, deleted_at FROM initiatives WHERE deleted_at IS NULL AND created_by = $1 ORDER BY updated_at DESC`, [user.id])
+        : await pool.query(`SELECT id, version, data, updated_at, deleted_at FROM initiatives WHERE deleted_at IS NULL ORDER BY updated_at DESC`);
       return rows.map(row);
     },
+    // True when the initiative does not exist yet (a save would create it).
+    async isNew(id) { return !(await pool.query(`SELECT 1 FROM initiatives WHERE id = $1`, [id])).rows[0]; },
 
     // baseVersion: the version the browser last loaded, or null when it believes the initiative is new.
-    async save(id, data, baseVersion) {
+    async save(id, data, baseVersion, user = null) {
+      const uid = user ? user.id : null;
       const name = String(data?.needs?.name || '').slice(0, 200);
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
-        const cur = (await client.query(`SELECT id, version, data, updated_at, deleted_at FROM initiatives WHERE id = $1 FOR UPDATE`, [id])).rows[0];
+        const cur = (await client.query(`SELECT id, version, data, updated_at, deleted_at, created_by FROM initiatives WHERE id = $1 FOR UPDATE`, [id])).rows[0];
+        if (cur && own(user) && cur.created_by !== uid) { await client.query('ROLLBACK'); throw forbidden(); }
         let version;
         if (!cur) {
           version = 1;
-          await client.query(`INSERT INTO initiatives (id, data, name, version) VALUES ($1, $2, $3, 1)`, [id, data, name]);
+          await client.query(`INSERT INTO initiatives (id, data, name, version, created_by, updated_by) VALUES ($1, $2, $3, 1, $4, $4)`, [id, data, name, uid]);
         } else if (cur.deleted_at) {
           // Someone deleted it while this browser still had it open.
           await client.query('ROLLBACK');
@@ -93,32 +109,40 @@ export async function openStore(env = process.env) {
         } else {
           if (baseVersion !== cur.version) { await client.query('ROLLBACK'); throw conflict(row(cur)); }
           version = cur.version + 1;
-          await client.query(`UPDATE initiatives SET data = $2, name = $3, version = $4, updated_at = now() WHERE id = $1`, [id, data, name, version]);
+          await client.query(`UPDATE initiatives SET data = $2, name = $3, version = $4, updated_at = now(), updated_by = $5 WHERE id = $1`, [id, data, name, version, uid]);
         }
-        await client.query(`INSERT INTO initiative_history (initiative_id, version, action, data) VALUES ($1, $2, 'save', $3)`, [id, version, data]);
+        await client.query(`INSERT INTO initiative_history (initiative_id, version, action, data, user_id) VALUES ($1, $2, 'save', $3, $4)`, [id, version, data, uid]);
         await client.query('COMMIT');
         return { version };
       } catch (e) {
-        if (e.code !== 'conflict') await client.query('ROLLBACK').catch(() => {});
+        if (e.code !== 'conflict' && e.code !== 'forbidden') await client.query('ROLLBACK').catch(() => {});
         throw e;
       } finally { client.release(); }
     },
 
-    async remove(id) {
-      const { rows } = await pool.query(`UPDATE initiatives SET deleted_at = now(), version = version + 1 WHERE id = $1 AND deleted_at IS NULL RETURNING version, data`, [id]);
-      if (rows[0]) await pool.query(`INSERT INTO initiative_history (initiative_id, version, action, data) VALUES ($1, $2, 'delete', $3)`, [id, rows[0].version, rows[0].data]);
+    async remove(id, user = null) {
+      const uid = user ? user.id : null;
+      const { rows } = own(user)
+        ? await pool.query(`UPDATE initiatives SET deleted_at = now(), version = version + 1, updated_by = $2 WHERE id = $1 AND deleted_at IS NULL AND created_by = $2 RETURNING version, data`, [id, uid])
+        : await pool.query(`UPDATE initiatives SET deleted_at = now(), version = version + 1, updated_by = $2 WHERE id = $1 AND deleted_at IS NULL RETURNING version, data`, [id, uid]);
+      if (rows[0]) await pool.query(`INSERT INTO initiative_history (initiative_id, version, action, data, user_id) VALUES ($1, $2, 'delete', $3, $4)`, [id, rows[0].version, rows[0].data, uid]);
       return { removed: rows.length > 0 };
     },
 
-    async deleted() {
-      const { rows } = await pool.query(`SELECT id, name, deleted_at FROM initiatives WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC LIMIT 50`);
+    async deleted(user = null) {
+      const { rows } = own(user)
+        ? await pool.query(`SELECT id, name, deleted_at FROM initiatives WHERE deleted_at IS NOT NULL AND created_by = $1 ORDER BY deleted_at DESC LIMIT 50`, [user.id])
+        : await pool.query(`SELECT id, name, deleted_at FROM initiatives WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC LIMIT 50`);
       return rows.map(r => ({ id: r.id, name: r.name, deletedAt: r.deleted_at }));
     },
 
-    async restore(id) {
-      const { rows } = await pool.query(`UPDATE initiatives SET deleted_at = NULL, version = version + 1, updated_at = now() WHERE id = $1 AND deleted_at IS NOT NULL RETURNING id, version, data, updated_at, deleted_at`, [id]);
+    async restore(id, user = null) {
+      const uid = user ? user.id : null;
+      const { rows } = own(user)
+        ? await pool.query(`UPDATE initiatives SET deleted_at = NULL, version = version + 1, updated_at = now(), updated_by = $2 WHERE id = $1 AND deleted_at IS NOT NULL AND created_by = $2 RETURNING id, version, data, updated_at, deleted_at`, [id, uid])
+        : await pool.query(`UPDATE initiatives SET deleted_at = NULL, version = version + 1, updated_at = now(), updated_by = $2 WHERE id = $1 AND deleted_at IS NOT NULL RETURNING id, version, data, updated_at, deleted_at`, [id, uid]);
       if (!rows[0]) return null;
-      await pool.query(`INSERT INTO initiative_history (initiative_id, version, action, data) VALUES ($1, $2, 'restore', $3)`, [id, rows[0].version, rows[0].data]);
+      await pool.query(`INSERT INTO initiative_history (initiative_id, version, action, data, user_id) VALUES ($1, $2, 'restore', $3, $4)`, [id, rows[0].version, rows[0].data, uid]);
       return row(rows[0]);
     },
 

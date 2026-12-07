@@ -18,7 +18,7 @@ const init = (id, name, extra = {}) => ({ id, created: true, needs: { name }, ro
 before(async () => {
   if (skip) return;
   raw = new pg.Client({ connectionString: URL_ }); await raw.connect();
-  await raw.query('DROP TABLE IF EXISTS initiatives, initiative_history');
+  await raw.query('DROP TABLE IF EXISTS initiatives, initiative_history, sessions, rafeeq_usage, audit_log, users CASCADE');
   store = await openStore({ DATABASE_URL: URL_ });
 });
 after(async () => { if (store) await store.close(); if (raw) await raw.end(); });
@@ -67,12 +67,22 @@ test('two people saving at the same moment: exactly one wins', { skip }, async (
 
 test('web server: /api/initiatives end to end, with write protection', { skip }, async () => {
   const port = 39500 + Math.floor(Math.random() * 400);
-  const srv = spawn(process.execPath, ['server.mjs'], { cwd: ROOT, env: { PATH: process.env.PATH, PORT: String(port), DATABASE_URL: URL_, RAFEEQ_PROVIDER: 'off' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const srv = spawn(process.execPath, ['server.mjs'], { cwd: ROOT, env: { PATH: process.env.PATH, PORT: String(port), DATABASE_URL: URL_, RAFEEQ_PROVIDER: 'off', ADMIN_INITIAL_PASSWORD: 'Lead first pass 2026' }, stdio: ['ignore', 'pipe', 'pipe'] });
   try {
     await new Promise((res, rej) => { srv.stdout.on('data', d => /port/.test(d) && res()); srv.on('exit', c => rej(new Error('server exited ' + c))); setTimeout(() => rej(new Error('server did not start')), 10000); });
     const base = `http://127.0.0.1:${port}`;
-    const J = { 'content-type': 'application/json' };
-    assert.deepEqual(await (await fetch(base + '/api/storage')).json(), { shared: true });
+    assert.deepEqual(await (await fetch(base + '/api/storage')).json(), { shared: true, signIn: true });
+    assert.equal((await fetch(base + '/api/initiatives')).status, 401);
+    // Sign in as the admin and replace the first password.
+    const H = { 'content-type': 'application/json', 'x-cdp-request': '1' };
+    let r0 = await fetch(base + '/api/auth/login', { method: 'POST', headers: H, body: JSON.stringify({ username: 'admin', password: 'Lead first pass 2026' }) });
+    assert.equal(r0.status, 200);
+    const cookie = r0.headers.get('set-cookie').split(';')[0];
+    assert.equal((await fetch(base + '/api/initiatives', { headers: { cookie } })).status, 403);
+    r0 = await fetch(base + '/api/auth/password', { method: 'POST', headers: { ...H, cookie }, body: JSON.stringify({ current: 'Lead first pass 2026', next: 'a much better lead pass' }) });
+    assert.equal(r0.status, 200);
+    const J = { ...H, cookie };
+    const get = u => fetch(base + u, { headers: { cookie } });
     const put = (id, data, baseVersion, headers = J) => fetch(base + '/api/initiatives/' + id, { method: 'PUT', headers, body: JSON.stringify({ data, baseVersion }) });
 
     let r = await put('d1', init('d1', 'Finance Hub'), null);
@@ -81,15 +91,16 @@ test('web server: /api/initiatives end to end, with write protection', { skip },
     assert.equal(r.status, 409); assert.equal((await r.json()).current.data.needs.name, 'Finance Hub');
     assert.equal((await put('d1', init('d2', 'Mismatched id'), 1)).status, 400);
     assert.equal((await put('bad id!', init('bad id!', 'x'), null)).status, 404);
-    assert.equal((await put('d1', init('d1', 'Form post'), 1, { 'content-type': 'text/plain' })).status, 403);
+    assert.equal((await put('d1', init('d1', 'Form post'), 1, { ...J, 'content-type': 'text/plain' })).status, 403);
+    assert.equal((await put('d1', init('d1', 'No header'), 1, { 'content-type': 'application/json', cookie })).status, 403);
     assert.equal((await put('d1', init('d1', 'Other site'), 1, { ...J, origin: 'https://evil.example' })).status, 403);
     assert.equal((await put('d1', init('d1', 'Huge', { blob: 'x'.repeat(600 * 1024) }), 1)).status, 413);
 
-    const items = (await (await fetch(base + '/api/initiatives')).json()).items;
+    const items = (await (await get('/api/initiatives')).json()).items;
     assert.ok(items.some(i => i.id === 'd1' && i.version === 1));
-    assert.equal((await fetch(base + '/api/initiatives/d1', { method: 'DELETE', headers: { origin: 'https://evil.example' } })).status, 403);
-    assert.equal((await fetch(base + '/api/initiatives/d1', { method: 'DELETE' })).status, 200);
-    assert.ok((await (await fetch(base + '/api/initiatives/deleted')).json()).items.some(d => d.id === 'd1'));
+    assert.equal((await fetch(base + '/api/initiatives/d1', { method: 'DELETE', headers: { ...J, origin: 'https://evil.example' } })).status, 403);
+    assert.equal((await fetch(base + '/api/initiatives/d1', { method: 'DELETE', headers: J })).status, 200);
+    assert.ok((await (await get('/api/initiatives/deleted')).json()).items.some(d => d.id === 'd1'));
     r = await fetch(base + '/api/initiatives/d1/restore', { method: 'POST', headers: J, body: '{}' });
     assert.equal(r.status, 200); assert.equal((await r.json()).item.data.needs.name, 'Finance Hub');
     assert.equal((await fetch(base + '/server.mjs')).status, 404);

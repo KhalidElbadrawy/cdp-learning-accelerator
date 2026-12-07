@@ -44,4 +44,22 @@ ones. Without it, each browser keeps its own (and inside claude.ai, the artifact
 - `DATABASE_SSL=require` for servers that need TLS (for example an External connection string).
 - Database tests: `TEST_DATABASE_URL=postgres://... npm test` (use a disposable database).
 
-There is no sign-in yet: anyone with the link can see, change, delete and restore initiatives.
+
+## Sign-in, accounts and the admin panel
+With a database connected, everyone signs in (`server/auth.mjs`). First start creates:
+- **AD-001** `admin`: the admin (Team lead). Its first password is `ADMIN_INITIAL_PASSWORD` and must be
+  changed at first sign-in.
+- **TM-001..TM-003** `member1..3`: team members, "not set up" until the admin issues each a one-time
+  temporary password in the admin panel.
+
+Team members can use the whole tool unless the admin restricts them. Per account the admin sets: role,
+active or disabled, access end date, create / edit / delete and restore / Rafeeq, a daily Rafeeq limit
+(empty for none), and whether they see all initiatives or only their own. The server enforces all of it.
+
+Security: scrypt password hashes (N=2^14, r=8, p=5); 256-bit session tokens stored as SHA-256 hashes in
+HttpOnly, SameSite=Lax (and Secure over HTTPS) cookies; 4-hour idle and 12-hour absolute session limits;
+5 wrong passwords lock an account for 15 minutes; 20 sign-in attempts per IP per 10 minutes
+(`LOGIN_LIMIT`); writes need the `X-CDP-Request` header and a same-site origin; a content security
+policy and other security headers on every response; an audit log of sign-ins and admin actions.
+
+Tests for sign-in and permissions: `TEST_DATABASE_URL=postgres://... npm test` (disposable database).

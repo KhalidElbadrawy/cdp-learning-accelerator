@@ -11,6 +11,8 @@ export const state = {
   screen: 'dash', hist: [], ui: {}, toast: null, saving: false, saveError: null,
   // Shared database only: initiatives still saved only in this browser, and recently deleted ones.
   browserOnly: [], deleted: null,
+  // Sign-in (only when the server has it): mode 'none' | 'checking' | 'signed-out' | 'signed-in'.
+  auth: { mode: 'checking' }, admin: {},
   // Rafeeq (AI assistant): on only when Claude is reachable here; results and chat are never saved.
   rafiq: { on: false, results: {}, chat: [], open: false, busy: false, draft: '', partial: '', chatError: null }
 };
@@ -36,7 +38,7 @@ export function setUi(patch) { state.ui = { ...state.ui, ...patch }; render(); }
 export function go(screen, { push = true } = {}) {
   if (push && state.screen !== screen) state.hist = [...state.hist.slice(-30), state.screen];
   state.screen = screen;
-  state.ui = { ...state.ui, confirmDelete: null, confirmReset: false };
+  state.ui = { ...state.ui, confirmDelete: null, confirmReset: false, userMenu: false };
   render();
   if (typeof window !== 'undefined') window.scrollTo?.(0, 0);
 }
@@ -47,9 +49,17 @@ export function back() {
 }
 
 // Applies fn to the open initiative. Drafts stay unsaved until they are registered (created: true).
+// What the signed-in account may do. Without sign-in everything is allowed. The server enforces the
+// same rules; this only keeps the screens honest.
+export function allowed(perm) {
+  const u = state.auth && state.auth.user;
+  return !u || u.role === 'admin' || !!(u.permissions && u.permissions[perm]);
+}
+
 export function update(fn, { silent = false } = {}) {
   const cur = active();
   if (!cur) return;
+  if (cur.created && !allowed('edit')) { say('Your account can view initiatives but not change them. Ask the admin.'); return; }
   const next = { ...fn(cur), updatedAt: new Date().toISOString() };
   if (state.draft && state.draft.id === next.id && !next.created) state.draft = next;
   else {

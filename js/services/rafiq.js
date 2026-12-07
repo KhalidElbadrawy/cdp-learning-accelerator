@@ -39,7 +39,10 @@ const MESSAGES = {
   refused: 'Rafeeq could not help with that request. Try rewording it.',
   not_configured: 'Rafeeq is not set up on this server yet.',
   server_key: 'Rafeeq\'s connection to Claude is not working. Ask the person who runs this tool to check the API key.',
-  too_large: 'This initiative is too large for Rafeeq to read in one go.'
+  too_large: 'This initiative is too large for Rafeeq to read in one go.',
+  no_permission: 'Your account does not have access to Rafeeq. Ask the admin.',
+  limit_reached: 'You have used all your Rafeeq requests for today. Ask the admin if you need more.',
+  signed_out: 'You have been signed out. Sign in again to use Rafeeq.'
 };
 function fail(code) {
   const err = new Error(MESSAGES[code] || 'Rafeeq could not answer just now. Please try again.');
@@ -62,7 +65,8 @@ async function post(path, body, signal) {
   for (let attempt = 0; attempt < 2; attempt++) {
     const res = await fetch(path, {
       method: 'POST', signal,
-      headers: { 'content-type': 'application/json', ...(code ? { 'x-access-code': code } : {}) },
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json', 'x-cdp-request': '1', ...(code ? { 'x-access-code': code } : {}) },
       body: JSON.stringify(body)
     }).catch(e => { if (e && e.name === 'AbortError') throw e; throw fail('unavailable'); });
     if (res.status === 401 && b.needsCode) {

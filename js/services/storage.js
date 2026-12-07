@@ -58,11 +58,13 @@ function err(code, message, extra) { return Object.assign(new Error(message), { 
 async function call(method, url, body) {
   let res;
   try {
-    res = await fetch(url, { method, cache: 'no-store', headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+    res = await fetch(url, { method, cache: 'no-store', credentials: 'same-origin', headers: method === 'GET' ? {} : { 'content-type': 'application/json', 'x-cdp-request': '1' }, body: body ? JSON.stringify(body) : undefined });
   } catch (e) { throw err('offline', 'Could not reach the shared database. Check your connection; your changes stay on this screen and save with your next change.'); }
   const data = await res.json().catch(() => ({}));
   if (res.ok) return data;
   if (res.status === 409) throw err('conflict', 'conflict', { current: data.current || null });
+  if (res.status === 401) { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('cdp:signed-out')); throw err('signed_out', 'You have been signed out. Sign in again to keep working.'); }
+  if (res.status === 403) throw err(data.error === 'no_permission' ? 'no_permission' : 'forbidden', data.message || 'Your account is not allowed to do that. Ask the admin.');
   if (res.status === 413) throw err('too_large', 'This initiative is too large to save. Remove unused activities and try again.');
   if (res.status === 429) throw err('rate_limited', 'Too many saves in a short time. Wait a minute; your changes stay on this screen.');
   throw err('unavailable', 'The shared database is not available right now. Your changes stay on this screen and save with your next change.');

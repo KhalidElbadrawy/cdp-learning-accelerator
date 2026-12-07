@@ -8,7 +8,10 @@
 //   ACCESS_CODE         optional; when set, visitors must enter it before Rafeeq answers
 //   RATE_LIMIT          optional; Rafeeq requests per visitor IP per 10 minutes (default 40)
 //   DATABASE_URL        optional; Postgres for shared initiatives (see server/db.mjs). Without it,
-//                       initiatives stay in each visitor's browser.
+//                       initiatives stay in each visitor's browser and there is no sign-in.
+//                       With it, everyone signs in (see server/auth.mjs).
+//   ADMIN_INITIAL_PASSWORD  the first password of the admin account AD-001 (changed at first sign-in)
+//   LOGIN_LIMIT         optional; sign-in attempts per IP per 10 minutes (default 20)
 //   PORT                port to listen on (Render sets it)
 import http from 'node:http';
 import fs from 'node:fs';
@@ -17,6 +20,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { pickProvider, parseJson, SYSTEM, JSON_SYSTEM } from './server/ai/index.mjs';
 import { openStore, ID_RE } from './server/db.mjs';
+import { openAuth, publicUser, can } from './server/auth.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -26,13 +30,14 @@ const WINDOW_MS = 10 * 60 * 1000;
 const MAX_BODY = 512 * 1024;
 const MAX_INITIATIVE = 480 * 1024;
 const WRITE_LIMIT = Number(process.env.WRITE_LIMIT) || 900;
+const LOGIN_LIMIT = Number(process.env.LOGIN_LIMIT) || 20;   // sign-in attempts per IP per 10 minutes
 
 const ai = pickProvider();
-let store = null;
+let store = null, auth = null;
 
 // ---- Guards ----
 // Requests per visitor IP in a rolling 10-minute window, kept separately for Rafeeq and for saving.
-const hits = { ai: new Map(), write: new Map() };
+const hits = { ai: new Map(), write: new Map(), login: new Map() };
 function rateLimited(kind, ip, limit) {
   const now = Date.now(), m = hits[kind];
   const list = (m.get(ip) || []).filter(t => now - t < WINDOW_MS);
@@ -41,9 +46,11 @@ function rateLimited(kind, ip, limit) {
 }
 setInterval(() => { const now = Date.now(); for (const m of Object.values(hits)) for (const [ip, l] of m) if (!l.some(t => now - t < WINDOW_MS)) m.delete(ip); }, WINDOW_MS).unref();
 const clientIp = req => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
-// Writes must come from this site's own pages: no foreign Origin, and PUT/POST bodies must be JSON
-// (a cross-site form cannot send that).
+// Writes must come from this site's own pages: they carry the X-CDP-Request header (another site
+// cannot add it without permission, which this server never gives), no foreign Origin, and PUT/POST
+// bodies must be JSON.
 function sameSite(req) {
+  if (req.headers['x-cdp-request'] !== '1') return false;
   const origin = req.headers.origin;
   if (origin) { try { if (new URL(origin).host !== req.headers.host) return false; } catch (e) { return false; } }
   if (req.method === 'PUT' || req.method === 'POST') return /^application\/json\b/.test(req.headers['content-type'] || '');
@@ -73,12 +80,87 @@ function readBody(req) {
   });
 }
 
-const sendJson = (res, status, body) => { res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
+const sendJson = (res, status, body, headers = {}) => { res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers }); res.end(JSON.stringify(body)); };
+
+// ---- Sign-in sessions ----
+const COOKIE = 'cdp_session';
+const isHttps = req => req.socket.encrypted || String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
+function cookieToken(req) {
+  const m = String(req.headers.cookie || '').match(/(?:^|;\s*)cdp_session=([A-Za-z0-9_-]{20,100})/);
+  return m ? m[1] : null;
+}
+const sessionCookie = (req, token) => `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=43200${isHttps(req) ? '; Secure' : ''}`;
+const clearCookie = req => `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${isHttps(req) ? '; Secure' : ''}`;
+async function currentUser(req) {
+  if (!auth) return null;
+  if (req._user === undefined) req._user = await auth.session(cookieToken(req));
+  return req._user;
+}
+const meBody = async u => ({ user: publicUser(u), rafeeqUsedToday: await auth.rafeeqUsedToday(u.id) });
+
+async function handleAuth(req, res, url) {
+  if (!auth) return sendJson(res, 404, { error: 'not_found' });
+  const ip = clientIp(req);
+  if (url.pathname === '/api/auth/me' && req.method === 'GET') {
+    const u = await currentUser(req);
+    return u ? sendJson(res, 200, await meBody(u)) : sendJson(res, 401, { error: 'signed_out', adminReady: await auth.adminReady() });
+  }
+  if (!sameSite(req)) return sendJson(res, 403, { error: 'forbidden' });
+  let body;
+  try { body = await readBody(req); } catch (e) { return sendJson(res, 400, { error: e.code || 'bad_request' }); }
+  if (url.pathname === '/api/auth/login' && req.method === 'POST') {
+    if (rateLimited('login', ip, LOGIN_LIMIT)) return sendJson(res, 429, { error: 'rate_limited', message: 'Too many sign-in attempts from here. Wait 10 minutes and try again.' });
+    try {
+      const { user, token } = await auth.login(body.username, body.password, ip, req.headers['user-agent']);
+      return sendJson(res, 200, await meBody(user), { 'set-cookie': sessionCookie(req, token) });
+    } catch (e) {
+      if (!e.code || e.code === 'unavailable') throw e;
+      return sendJson(res, 401, { error: e.code, message: e.message });
+    }
+  }
+  if (url.pathname === '/api/auth/logout' && req.method === 'POST') {
+    await auth.logout(cookieToken(req), await currentUser(req), ip);
+    return sendJson(res, 200, { ok: true }, { 'set-cookie': clearCookie(req) });
+  }
+  if (url.pathname === '/api/auth/password' && req.method === 'POST') {
+    const u = await currentUser(req);
+    if (!u) return sendJson(res, 401, { error: 'signed_out' });
+    try { await auth.changePassword(u, body.current, body.next, cookieToken(req), ip); }
+    catch (e) { if (e.code === 'invalid' || e.code === 'weak') return sendJson(res, 400, { error: e.code, message: e.message }); throw e; }
+    return sendJson(res, 200, await meBody(await auth.getUser(u.id)));
+  }
+  return sendJson(res, 404, { error: 'not_found' });
+}
+
+// ---- Admin panel ----
+async function handleAdmin(req, res, url, user) {
+  if (user.role !== 'admin') return sendJson(res, 403, { error: 'forbidden' });
+  const ip = clientIp(req);
+  if (req.method !== 'GET' && !sameSite(req)) return sendJson(res, 403, { error: 'forbidden' });
+  const fail = e => {
+    const status = { not_found: 404, taken: 409, last_admin: 409, self: 409, invalid: 400 }[e.code];
+    if (status) return sendJson(res, status, { error: e.code, message: e.message });
+    throw e;
+  };
+  try {
+    if (url.pathname === '/api/admin/users' && req.method === 'GET') return sendJson(res, 200, { users: await auth.listUsers() });
+    if (url.pathname === '/api/admin/audit' && req.method === 'GET') return sendJson(res, 200, { items: await auth.auditLog(Number(url.searchParams.get('limit')) || 100) });
+    if (url.pathname === '/api/admin/users' && req.method === 'POST') return sendJson(res, 200, await auth.createUser(user, await readBody(req), ip));
+    const m = url.pathname.match(/^\/api\/admin\/users\/([A-Z]{2}-\d{3,6})(\/reset-password|\/sign-out)?$/);
+    if (!m) return sendJson(res, 404, { error: 'not_found' });
+    if (!m[2] && req.method === 'PATCH') return sendJson(res, 200, { user: await auth.updateUser(user, m[1], await readBody(req), ip) });
+    if (m[2] === '/reset-password' && req.method === 'POST') return sendJson(res, 200, await auth.resetPassword(user, m[1], ip));
+    if (m[2] === '/sign-out' && req.method === 'POST') { await auth.signOutUser(user, m[1], ip); return sendJson(res, 200, { ok: true }); }
+    return sendJson(res, 405, { error: 'method_not_allowed' });
+  } catch (e) { return fail(e); }
+}
 
 // ---- Shared initiatives ----
-async function handleStorage(req, res, url) {
-  if (url.pathname === '/api/storage' && req.method === 'GET') return sendJson(res, 200, { shared: !!store });
+async function handleStorage(req, res, url, user) {
+  if (url.pathname === '/api/storage' && req.method === 'GET') return sendJson(res, 200, { shared: !!store, signIn: !!auth });
   if (!store) return sendJson(res, 404, { error: 'not_found' });
+  const denied = perm => user && !can(user, perm);
+  const noPermission = what => sendJson(res, 403, { error: 'no_permission', message: `Your account is not allowed to ${what}. Ask the admin.` });
   const write = req.method !== 'GET';
   if (write) {
     if (!sameSite(req)) return sendJson(res, 403, { error: 'forbidden' });
@@ -86,15 +168,16 @@ async function handleStorage(req, res, url) {
   }
   try {
     if (url.pathname === '/api/initiatives' && req.method === 'GET') {
-      const items = await store.list();
+      const items = await store.list(user);
       return sendJson(res, 200, { items: items.map(i => ({ id: i.id, version: i.version, data: i.data })) });
     }
-    if (url.pathname === '/api/initiatives/deleted' && req.method === 'GET') return sendJson(res, 200, { items: await store.deleted() });
+    if (url.pathname === '/api/initiatives/deleted' && req.method === 'GET') return sendJson(res, 200, { items: await store.deleted(user) });
     const m = url.pathname.match(/^\/api\/initiatives\/([^/]+)(\/restore)?$/);
     if (!m || !ID_RE.test(m[1])) return sendJson(res, 404, { error: 'not_found' });
     const id = m[1];
     if (m[2] && req.method === 'POST') {
-      const item = await store.restore(id);
+      if (denied('delete')) return noPermission('restore initiatives');
+      const item = await store.restore(id, user);
       return item ? sendJson(res, 200, { item: { id: item.id, version: item.version, data: item.data } }) : sendJson(res, 404, { error: 'not_found' });
     }
     if (m[2]) return sendJson(res, 405, { error: 'method_not_allowed' });
@@ -105,13 +188,22 @@ async function handleStorage(req, res, url) {
       if (!data || typeof data !== 'object' || Array.isArray(data) || data.id !== id) return sendJson(res, 400, { error: 'bad_request' });
       if (!(base === null || (Number.isInteger(base) && base > 0))) return sendJson(res, 400, { error: 'bad_request' });
       if (JSON.stringify(data).length > MAX_INITIATIVE) return sendJson(res, 413, { error: 'too_large' });
-      try { return sendJson(res, 200, await store.save(id, data, base)); }
+      if (user) {
+        const creating = await store.isNew(id);
+        if (creating && denied('create')) return noPermission('create initiatives');
+        if (!creating && denied('edit')) return noPermission('edit initiatives');
+      }
+      try { return sendJson(res, 200, await store.save(id, data, base, user)); }
       catch (e) {
+        if (e.code === 'forbidden') return noPermission('change initiatives created by others');
         if (e.code === 'conflict') return sendJson(res, 409, { error: 'conflict', current: e.current ? { id: e.current.id, version: e.current.version, data: e.current.data } : null });
         throw e;
       }
     }
-    if (req.method === 'DELETE') return sendJson(res, 200, await store.remove(id));
+    if (req.method === 'DELETE') {
+      if (denied('delete')) return noPermission('delete initiatives');
+      return sendJson(res, 200, await store.remove(id, user));
+    }
     return sendJson(res, 405, { error: 'method_not_allowed' });
   } catch (e) {
     console.error('storage', req.method, url.pathname, e.message);
@@ -121,14 +213,27 @@ async function handleStorage(req, res, url) {
 
 // ---- API routes ----
 async function handleApi(req, res, url) {
-  if (url.pathname === '/api/storage' || url.pathname.startsWith('/api/initiatives')) return handleStorage(req, res, url);
-  if (url.pathname === '/api/rafeeq/status' && req.method === 'GET') {
-    return sendJson(res, 200, { available: !!ai, needsCode: !!ACCESS_CODE });
+  if (url.pathname.startsWith('/api/auth/')) return handleAuth(req, res, url);
+  if (url.pathname === '/api/storage' && req.method === 'GET') return handleStorage(req, res, url, null);
+  if (url.pathname === '/api/rafeeq/status' && req.method === 'GET') return sendJson(res, 200, { available: !!ai, needsCode: !!ACCESS_CODE });
+
+  // With sign-in on, everything below needs a signed-in user who has set their own password.
+  let user = null;
+  if (auth) {
+    user = await currentUser(req);
+    if (!user) return sendJson(res, 401, { error: 'signed_out' });
+    if (user.must_change) return sendJson(res, 403, { error: 'password_change_required' });
   }
+  if (url.pathname.startsWith('/api/admin/')) return auth ? handleAdmin(req, res, url, user) : sendJson(res, 404, { error: 'not_found' });
+  if (url.pathname.startsWith('/api/initiatives')) return handleStorage(req, res, url, user);
+
   if (req.method !== 'POST' || !['/api/rafeeq/json', '/api/rafeeq/chat'].includes(url.pathname)) return sendJson(res, 404, { error: 'not_found' });
   if (!ai) return sendJson(res, 503, { error: 'not_configured' });
+  if (!sameSite(req)) return sendJson(res, 403, { error: 'forbidden' });
   if (ACCESS_CODE && !sameCode(req.headers['x-access-code'])) return sendJson(res, 401, { error: 'not_granted' });
+  if (user && !can(user, 'rafeeq')) return sendJson(res, 403, { error: 'no_permission' });
   if (rateLimited('ai', clientIp(req), RATE_LIMIT)) return sendJson(res, 429, { error: 'rate_limited' });
+  if (user && !(await auth.useRafeeq(user))) return sendJson(res, 429, { error: 'limit_reached' });
 
   let body;
   try { body = await readBody(req); } catch (e) { return sendJson(res, 400, { error: e.code || 'bad_request' }); }
@@ -183,7 +288,17 @@ function serveStatic(req, res, url) {
   });
 }
 
+// Security headers on every response. The page itself has inline scripts and styles (one built
+// file), so those are allowed; nothing else may load except the spreadsheet reader from cdnjs.
+const CSP = ["default-src 'self'", "script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com", "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:", "font-src 'self' data:", "connect-src 'self'", "object-src 'none'", "base-uri 'none'",
+  "frame-ancestors 'self'", "form-action 'self'"].join('; ');
 const server = http.createServer((req, res) => {
+  res.setHeader('content-security-policy', CSP);
+  res.setHeader('x-content-type-options', 'nosniff');
+  res.setHeader('referrer-policy', 'same-origin');
+  res.setHeader('permissions-policy', 'camera=(), microphone=(), geolocation=()');
+  if (isHttps(req)) res.setHeader('strict-transport-security', 'max-age=31536000');
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname.startsWith('/api/')) handleApi(req, res, url).catch(e => { console.error(e); if (!res.headersSent) sendJson(res, 500, { error: 'unavailable' }); });
   else if (req.method === 'GET' || req.method === 'HEAD') serveStatic(req, res, url);
@@ -196,7 +311,7 @@ const server = http.createServer((req, res) => {
 async function start() {
   if (process.env.DATABASE_URL) {
     for (let attempt = 1; ; attempt++) {
-      try { store = await openStore(); break; }
+      try { store = await openStore(); auth = await openAuth(store.pool); break; }
       catch (e) {
         console.error(`database not ready (attempt ${attempt}): ${e.message}`);
         if (attempt >= 12) { console.error('Giving up: check DATABASE_URL.'); process.exit(1); }
@@ -204,6 +319,6 @@ async function start() {
       }
     }
   }
-  server.listen(PORT, () => console.log(`CDP Learning Accelerator on port ${PORT}. Rafeeq: ${ai ? `on (${ai.name}, ${ai.model})` : 'off'}${ACCESS_CODE ? ', access code required' : ''}. Storage: ${store ? 'shared database' : 'each browser'}.`));
+  server.listen(PORT, () => console.log(`CDP Learning Accelerator on port ${PORT}. Rafeeq: ${ai ? `on (${ai.name}, ${ai.model})` : 'off'}${ACCESS_CODE ? ', access code required' : ''}. Storage: ${store ? 'shared database' : 'each browser'}. Sign-in: ${auth ? 'on' : 'off'}.`));
 }
 start();

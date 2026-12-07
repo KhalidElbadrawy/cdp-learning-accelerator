@@ -84,9 +84,11 @@ test('web server: Rafeeq endpoints work on the OpenAI-style connector', async ()
     await new Promise((res, rej) => { srv.stdout.on('data', d => /port/.test(d) && res()); srv.on('exit', c => rej(new Error('server exited ' + c))); setTimeout(() => rej(new Error('server did not start')), 8000); });
     const base = `http://127.0.0.1:${port}`;
     assert.deepEqual(await (await fetch(base + '/api/rafeeq/status')).json(), { available: true, needsCode: false });
-    const j = await (await fetch(base + '/api/rafeeq/json', { method: 'POST', body: JSON.stringify({ prompt: 'Answer with JSON' }) })).json();
+    const j = await (await fetch(base + '/api/rafeeq/json', { method: 'POST', headers: { 'content-type': 'application/json', 'x-cdp-request': '1' }, body: JSON.stringify({ prompt: 'Answer with JSON' }) })).json();
     assert.deepEqual(j, { data: { ok: true, word: 'growth' } });
-    const chat = await (await fetch(base + '/api/rafeeq/chat', { method: 'POST', body: JSON.stringify({ messages: [{ role: 'user', content: 'hi' }] }) })).text();
+    const chat = await (await fetch(base + '/api/rafeeq/chat', { method: 'POST', headers: { 'content-type': 'application/json', 'x-cdp-request': '1' }, body: JSON.stringify({ messages: [{ role: 'user', content: 'hi' }] }) })).text();
     assert.equal(chat, 'Hello from the gateway.');
+    const noHeader = await fetch(base + '/api/rafeeq/json', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt: 'x' }) });
+    assert.equal(noHeader.status, 403);
   } finally { srv.kill(); }
 });

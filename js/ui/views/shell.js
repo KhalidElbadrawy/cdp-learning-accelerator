@@ -1,5 +1,6 @@
 // App frame: sidebar, top bar, the five-phase stepper and each phase's step bar.
 import { esc, icon, each, when } from '../dom.js';
+import { userMenu } from './auth.js';
 import { PHASES } from '../../rules/framework.js';
 import { FLOW, gates, canOpen, phaseStates, summary } from '../../engine/initiative.js';
 
@@ -16,11 +17,13 @@ const BOOT = typeof performance !== 'undefined' ? performance.now() : 0;
 export const TITLES = {
   dash: 'Home', ongoing: 'Ongoing Initiatives', done: 'Completed Initiatives', repo: 'Persona Profile',
   needs: 'Business Needs', personas: 'Persona Selection', proficiency: 'Proficiency Level', capability: 'Capability Architecture',
-  pathedit: 'Edit Learning Path',
+  pathedit: 'Edit Learning Path', admin: 'Admin panel', password: 'Change password',
   learning: 'Learning Modes', assess: 'Assessment Modes', evidence: 'Readiness Evidence',
   upload: 'Upload Activities', classify: 'Content Type and Proficiency', map: 'Map Personas to Activities', paths: 'Learning Paths',
   handoff: 'Design Document Hand-off'
 };
+
+const navItems = s => (s.auth && s.auth.user && s.auth.user.role === 'admin' ? [...NAV, { id: 'admin', label: 'Admin panel', icon: 'shield' }] : NAV);
 
 export function sidebar(s) {
   return `<aside class="side" aria-label="Main navigation">
@@ -28,18 +31,18 @@ export function sidebar(s) {
       <button class="brand-name" data-act="go" data-screen="dash" title="Go to Home"><b>CDP</b> Learning Accelerator<svg class="brand-mark" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="#66BEFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-2px;margin-left:8px;--bm-t:${-Math.round(performance.now() - BOOT)}ms" aria-hidden="true"><g class="bm-nudge"><path class="bm-line" d="M3 17.5 8.5 11l4 3.2L21 4.5"></path><path class="bm-head" d="M15.5 4.5H21v5.5"></path></g></svg></button>
       <p class="tagline">The learning design tool that turns every CDP initiative into a ready, capable workforce</p>
     </div>
-    <nav class="nav">${each(NAV, n => `<button data-act="go" data-screen="${n.id}" ${s.screen === n.id ? 'aria-current="page"' : ''}>${icon(n.icon, 18)}<span>${n.label}</span></button>`)}</nav>
+    <nav class="nav">${each(navItems(s), n => `<button data-act="go" data-screen="${n.id}" ${s.screen === n.id ? 'aria-current="page"' : ''}>${icon(n.icon, 18)}<span>${n.label}</span></button>`)}</nav>
     ${when(s.saveError, `<p class="storage-note"><span style="color:var(--quantum-pale)">${esc(s.saveError)}</span></p>`)}
   </aside>`;
 }
 
 export function mobileNav(s) {
-  return `<nav class="mobile-nav" aria-label="Main navigation">${each(NAV, n => `<button data-act="go" data-screen="${n.id}" ${s.screen === n.id ? 'aria-current="page"' : ''}>${n.label}</button>`)}</nav>`;
+  return `<nav class="mobile-nav" aria-label="Main navigation">${each(navItems(s), n => `<button data-act="go" data-screen="${n.id}" ${s.screen === n.id ? 'aria-current="page"' : ''}>${n.label}</button>`)}</nav>`;
 }
 
 export function topbar(s, init) {
   const flow = FLOW.some(f => f.screen === s.screen) || s.screen === 'pathedit';
-  const crumb = flow && init ? `${esc(init.needs.name || 'New initiative')} · ${esc(phaseOf(s.screen === 'pathedit' ? 'paths' : s.screen))} · ${esc(TITLES[s.screen] || '')}` : (s.screen === 'dash' ? 'CDP Learning Accelerator · Home' : 'Initiatives');
+  const crumb = flow && init ? `${esc(init.needs.name || 'New initiative')} · ${esc(phaseOf(s.screen === 'pathedit' ? 'paths' : s.screen))} · ${esc(TITLES[s.screen] || '')}` : (s.screen === 'dash' ? 'CDP Learning Accelerator · Home' : ['admin', 'password'].includes(s.screen) ? 'Account' : 'Initiatives');
   return `<header class="topbar">
     <div class="topbar-left">
       ${when(s.screen !== 'dash', `<button class="btn ghost small" data-act="back" aria-label="Back to the previous page">${icon('back', 15)}<span>Back</span></button>`)}
@@ -47,7 +50,7 @@ export function topbar(s, init) {
     </div>
     <div class="row">
       ${when(flow && init, () => `<span class="progress-chip">Framework progress <b class="tabular">${summary(init).pct}%</b></span>`)}
-      <div class="avatar" aria-label="Signed in as KE">KE</div>
+      ${userMenu(s)}
     </div>
   </header>`;
 }

@@ -24,7 +24,7 @@ const PHASE_SCREENS = {
   assess: ['assess', 'evidence']
 };
 const SCREEN_GATE = { needs: 'needs', personas: 'personas', proficiency: 'proficiency', capability: 'capability', learning: 'learning', assess: 'assess', evidence: 'assessConfirmed', upload: 'upload', classify: 'classified', map: 'mapped', paths: 'reviewed', handoff: 'handoff' };
-const inFlow = screen => !['dash', 'ongoing', 'done', 'repo'].includes(screen);
+const inFlow = screen => !['dash', 'ongoing', 'done', 'repo', 'admin', 'password'].includes(screen);
 
 // Changing anything a path depends on clears that persona's review (or everyone's).
 const unreview = (init, persona) => ({ ...init, reviewed: persona ? { ...init.reviewed, [persona]: false } : {}, pathsConfirmed: false });

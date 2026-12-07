@@ -482,6 +482,25 @@ main.enter .hero-text > * { animation: none; }
 .rafiq-quick .rafiq-chip { align-self: auto; }
 @media (prefers-reduced-motion: reduce) { .rafiq-fab.play .rq-r.write path { animation: none; } }
 
+/* ---- sign-in, account menu, admin panel ---- */
+.auth-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 32px max(16px, env(safe-area-inset-left, 0px)); }
+.auth-card { width: min(420px, 100%); gap: 16px; }
+.auth-wrap .auth-card { padding: 30px 30px 26px; }
+.auth-brand { font-size: 22px; font-weight: 300; font-style: italic; letter-spacing: -.02em; color: #fff; display: flex; align-items: center; gap: 8px; }
+.auth-brand b { font-weight: 600; }
+.user-menu { position: relative; }
+.user-menu .avatar { border: 0; color: #fff; cursor: pointer; }
+.user-pop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 30; width: 260px; background: #15191d; box-shadow: 0 12px 30px rgba(0,0,0,.45); gap: 4px; }
+.menu-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-radius: 8px; background: none; color: var(--text); font-size: 13px; text-align: left; }
+.menu-item:hover, .menu-item:focus-visible { background: var(--surface-2); }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px 18px; }
+.admin-form { gap: 16px; border-color: rgba(0,149,255,.4); }
+.perm-set { border: 1px solid var(--line); border-radius: var(--radius-s); padding: 12px 16px 14px; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 18px; }
+.perm-set legend { padding: 0 6px; }
+.perm-check { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.temp-pass { align-items: center; flex-wrap: wrap; }
+.temp-pass code.pass { font: 600 18px/1.3 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .04em; color: #fff; background: rgba(0,0,0,.3); padding: 8px 12px; border-radius: 8px; align-self: flex-start; user-select: all; }
+
 </style>
 </head>
 <body>
@@ -2599,11 +2618,13 @@ function err(code, message, extra) { return Object.assign(new Error(message), { 
 async function call(method, url, body) {
   let res;
   try {
-    res = await fetch(url, { method, cache: 'no-store', headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+    res = await fetch(url, { method, cache: 'no-store', credentials: 'same-origin', headers: method === 'GET' ? {} : { 'content-type': 'application/json', 'x-cdp-request': '1' }, body: body ? JSON.stringify(body) : undefined });
   } catch (e) { throw err('offline', 'Could not reach the shared database. Check your connection; your changes stay on this screen and save with your next change.'); }
   const data = await res.json().catch(() => ({}));
   if (res.ok) return data;
   if (res.status === 409) throw err('conflict', 'conflict', { current: data.current || null });
+  if (res.status === 401) { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('cdp:signed-out')); throw err('signed_out', 'You have been signed out. Sign in again to keep working.'); }
+  if (res.status === 403) throw err(data.error === 'no_permission' ? 'no_permission' : 'forbidden', data.message || 'Your account is not allowed to do that. Ask the admin.');
   if (res.status === 413) throw err('too_large', 'This initiative is too large to save. Remove unused activities and try again.');
   if (res.status === 429) throw err('rate_limited', 'Too many saves in a short time. Wait a minute; your changes stay on this screen.');
   throw err('unavailable', 'The shared database is not available right now. Your changes stay on this screen and save with your next change.');
@@ -2732,6 +2753,8 @@ const state = {
   screen: 'dash', hist: [], ui: {}, toast: null, saving: false, saveError: null,
   // Shared database only: initiatives still saved only in this browser, and recently deleted ones.
   browserOnly: [], deleted: null,
+  // Sign-in (only when the server has it): mode 'none' | 'checking' | 'signed-out' | 'signed-in'.
+  auth: { mode: 'checking' }, admin: {},
   // Rafeeq (AI assistant): on only when Claude is reachable here; results and chat are never saved.
   rafiq: { on: false, results: {}, chat: [], open: false, busy: false, draft: '', partial: '', chatError: null }
 };
@@ -2757,7 +2780,7 @@ function setUi(patch) { state.ui = { ...state.ui, ...patch }; render(); }
 function go(screen, { push = true } = {}) {
   if (push && state.screen !== screen) state.hist = [...state.hist.slice(-30), state.screen];
   state.screen = screen;
-  state.ui = { ...state.ui, confirmDelete: null, confirmReset: false };
+  state.ui = { ...state.ui, confirmDelete: null, confirmReset: false, userMenu: false };
   render();
   if (typeof window !== 'undefined') window.scrollTo?.(0, 0);
 }
@@ -2768,9 +2791,17 @@ function back() {
 }
 
 // Applies fn to the open initiative. Drafts stay unsaved until they are registered (created: true).
+// What the signed-in account may do. Without sign-in everything is allowed. The server enforces the
+// same rules; this only keeps the screens honest.
+function allowed(perm) {
+  const u = state.auth && state.auth.user;
+  return !u || u.role === 'admin' || !!(u.permissions && u.permissions[perm]);
+}
+
 function update(fn, { silent = false } = {}) {
   const cur = active();
   if (!cur) return;
+  if (cur.created && !allowed('edit')) { say('Your account can view initiatives but not change them. Ask the admin.'); return; }
   const next = { ...fn(cur), updatedAt: new Date().toISOString() };
   if (state.draft && state.draft.id === next.id && !next.created) state.draft = next;
   else {
@@ -2856,7 +2887,7 @@ async function boot(repo) {
 
 const _normalize = normalizeInitiative;
 
-return { state, subscribe, render, active, say, setUi, go, back, update, saveNow, startDraft, removeInitiative, boot, _normalize };
+return { state, subscribe, render, active, say, setUi, go, back, allowed, update, saveNow, startDraft, removeInitiative, boot, _normalize };
 })();
 
 // ---- js/rules/durations.js ----
@@ -3533,6 +3564,8 @@ const ICONS = {
   users: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14.4c2.2.2 3.6 1.7 4 4.1"/>',
   quiz: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m8 9 1.5 1.5L12 8"/><path d="M14 9.5h2.5"/><path d="m8 15 1.5 1.5L12 14"/><path d="M14 15.5h2.5"/>',
   chat: '<path d="M4 5h16v11H9l-5 4z"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  shield: '<path d="M12 3 5 6v6c0 4.2 3 7.6 7 9 4-1.4 7-4.8 7-9V6z"/><path d="m9 12 2 2 4-4"/>',
   briefcase: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V4h6v3"/><path d="M3 12h18"/>',
   chevron: '<path d="m6 9 6 6 6-6"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>'
@@ -4079,7 +4112,10 @@ const MESSAGES = {
   refused: 'Rafeeq could not help with that request. Try rewording it.',
   not_configured: 'Rafeeq is not set up on this server yet.',
   server_key: 'Rafeeq\'s connection to Claude is not working. Ask the person who runs this tool to check the API key.',
-  too_large: 'This initiative is too large for Rafeeq to read in one go.'
+  too_large: 'This initiative is too large for Rafeeq to read in one go.',
+  no_permission: 'Your account does not have access to Rafeeq. Ask the admin.',
+  limit_reached: 'You have used all your Rafeeq requests for today. Ask the admin if you need more.',
+  signed_out: 'You have been signed out. Sign in again to use Rafeeq.'
 };
 function fail(code) {
   const err = new Error(MESSAGES[code] || 'Rafeeq could not answer just now. Please try again.');
@@ -4102,7 +4138,8 @@ async function post(path, body, signal) {
   for (let attempt = 0; attempt < 2; attempt++) {
     const res = await fetch(path, {
       method: 'POST', signal,
-      headers: { 'content-type': 'application/json', ...(code ? { 'x-access-code': code } : {}) },
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json', 'x-cdp-request': '1', ...(code ? { 'x-access-code': code } : {}) },
       body: JSON.stringify(body)
     }).catch(e => { if (e && e.name === 'AbortError') throw e; throw fail('unavailable'); });
     if (res.status === 401 && b.needsCode) {
@@ -4343,7 +4380,7 @@ const PHASE_SCREENS = {
   assess: ['assess', 'evidence']
 };
 const SCREEN_GATE = { needs: 'needs', personas: 'personas', proficiency: 'proficiency', capability: 'capability', learning: 'learning', assess: 'assess', evidence: 'assessConfirmed', upload: 'upload', classify: 'classified', map: 'mapped', paths: 'reviewed', handoff: 'handoff' };
-const inFlow = screen => !['dash', 'ongoing', 'done', 'repo'].includes(screen);
+const inFlow = screen => !['dash', 'ongoing', 'done', 'repo', 'admin', 'password'].includes(screen);
 
 // Changing anything a path depends on clears that persona's review (or everyone's).
 const unreview = (init, persona) => ({ ...init, reviewed: persona ? { ...init.reviewed, [persona]: false } : {}, pathsConfirmed: false });
@@ -4626,10 +4663,78 @@ const _private = { unreview, profiledPersonas, saveNow, render };
 return { clicks, changes, inputs, handleUpload, _private };
 })();
 
+// ---- js/ui/views/auth.js ----
+__m["js/ui/views/auth.js"] = (function () {
+// Sign-in, first-time password and the signed-in user's menu. Shown only when the server has
+// sign-in switched on (a database is connected).
+const { esc, icon, when } = __m["js/ui/dom.js"];
+const brand = `<div class="auth-brand"><b>CDP</b> Learning Accelerator<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#66BEFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17.5 8.5 11l4 3.2L21 4.5"></path><path d="M15.5 4.5H21v5.5"></path></svg></div>`;
+
+function loginView(s) {
+  const a = s.auth || {};
+  return `<div class="auth-wrap"><form class="auth-card card" data-submit="sign-in" novalidate>
+    ${brand}
+    <div class="stack" style="gap:4px"><h1 class="h2" style="font-size:22px">Sign in</h1>
+      <p class="small">Use the username and password your admin gave you.</p></div>
+    ${when(a.adminReady === false, `<div class="notice warn">${icon('alert', 16, '#F5A3F5')}<span>The admin account is not set up yet. The person who runs this tool sets its first password on the server (ADMIN_INITIAL_PASSWORD).</span></div>`)}
+    ${when(a.error, `<div class="notice warn" role="alert">${icon('alert', 16, '#F5A3F5')}<span>${esc(a.error)}</span></div>`)}
+    <div class="field"><label for="login-user">Username</label>
+      <input class="input" id="login-user" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="40" value="${esc(a.username || '')}"></div>
+    <div class="field"><label for="login-pass">Password</label>
+      <input class="input" id="login-pass" name="password" type="password" autocomplete="current-password" required maxlength="128"></div>
+    <button class="btn" type="submit" ${a.busy ? 'disabled' : ''}>${a.busy ? 'Signing in…' : 'Sign in'}</button>
+    <p class="tiny" style="margin:0">This is a demonstration copy hosted outside the organisation. Do not enter confidential information.</p>
+  </form></div>`;
+}
+
+function passwordView(s, { required }) {
+  const a = s.auth || {}, u = a.user || {};
+  return `<div class="${required ? 'auth-wrap' : ''}"><form class="auth-card card" data-submit="change-password" novalidate>
+    ${when(required, brand)}
+    <div class="stack" style="gap:4px"><h1 class="h2" style="font-size:22px">${required ? 'Set your own password' : 'Change your password'}</h1>
+      <p class="small">${required ? `Welcome, ${esc(u.displayName || '')} (${esc(u.id || '')}). Replace the temporary password with one only you know.` : 'You stay signed in here; other devices are signed out.'}</p></div>
+    ${when(a.error, `<div class="notice warn" role="alert">${icon('alert', 16, '#F5A3F5')}<span>${esc(a.error)}</span></div>`)}
+    <div class="field"><label for="pw-current">${required ? 'Temporary password' : 'Current password'}</label>
+      <input class="input" id="pw-current" name="current" type="password" autocomplete="current-password" required maxlength="128"></div>
+    <div class="field"><label for="pw-next">New password</label>
+      <input class="input" id="pw-next" name="next" type="password" autocomplete="new-password" required minlength="12" maxlength="128" aria-describedby="pw-rules">
+      <span class="tiny" id="pw-rules">At least 12 characters, not a common password, and not containing your username. A short sentence works well.</span></div>
+    <div class="field"><label for="pw-again">New password again</label>
+      <input class="input" id="pw-again" name="again" type="password" autocomplete="new-password" required maxlength="128"></div>
+    <div class="row" style="gap:10px">
+      <button class="btn" type="submit" ${a.busy ? 'disabled' : ''}>${a.busy ? 'Saving…' : 'Save password'}</button>
+      ${required ? '<button class="btn ghost" type="button" data-act="sign-out">Sign out</button>' : '<button class="btn ghost" type="button" data-act="back">Cancel</button>'}
+    </div>
+  </form></div>`;
+}
+
+const initials = name => String(name || '?').split(/\s+/).filter(w => /^[A-Za-z]/.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join('') || '?';
+
+// The avatar in the top bar, with the account menu.
+function userMenu(s) {
+  const u = s.auth && s.auth.user;
+  if (!u) return '<div class="avatar" aria-hidden="true">KE</div>';
+  const open = !!s.ui.userMenu;
+  return `<div class="user-menu">
+    <button class="avatar" data-act="ui-toggle" data-key="userMenu" aria-expanded="${open}" aria-label="Account menu for ${esc(u.displayName)}">${esc(initials(u.displayName))}</button>
+    ${when(open, `<div class="user-pop card tight" role="menu">
+      <div class="stack" style="gap:2px"><b style="font-weight:500">${esc(u.displayName)}</b>
+        <span class="tiny">${esc(u.id)} · ${u.role === 'admin' ? 'Admin' : 'Team member'} · ${esc(u.username)}</span></div>
+      ${when(u.role === 'admin', `<button class="menu-item" role="menuitem" data-act="go" data-screen="admin">${icon('users', 15)} Admin panel</button>`)}
+      <button class="menu-item" role="menuitem" data-act="go" data-screen="password">${icon('lock', 15)} Change password</button>
+      <button class="menu-item" role="menuitem" data-act="sign-out">${icon('back', 15)} Sign out</button>
+    </div>`)}
+  </div>`;
+}
+
+return { loginView, passwordView, userMenu };
+})();
+
 // ---- js/ui/views/shell.js ----
 __m["js/ui/views/shell.js"] = (function () {
 // App frame: sidebar, top bar, the five-phase stepper and each phase's step bar.
 const { esc, icon, each, when } = __m["js/ui/dom.js"];
+const { userMenu } = __m["js/ui/views/auth.js"];
 const { PHASES } = __m["js/rules/framework.js"];
 const { FLOW, gates, canOpen, phaseStates, summary } = __m["js/engine/initiative.js"];
 const NAV = [
@@ -4645,11 +4750,13 @@ const BOOT = typeof performance !== 'undefined' ? performance.now() : 0;
 const TITLES = {
   dash: 'Home', ongoing: 'Ongoing Initiatives', done: 'Completed Initiatives', repo: 'Persona Profile',
   needs: 'Business Needs', personas: 'Persona Selection', proficiency: 'Proficiency Level', capability: 'Capability Architecture',
-  pathedit: 'Edit Learning Path',
+  pathedit: 'Edit Learning Path', admin: 'Admin panel', password: 'Change password',
   learning: 'Learning Modes', assess: 'Assessment Modes', evidence: 'Readiness Evidence',
   upload: 'Upload Activities', classify: 'Content Type and Proficiency', map: 'Map Personas to Activities', paths: 'Learning Paths',
   handoff: 'Design Document Hand-off'
 };
+
+const navItems = s => (s.auth && s.auth.user && s.auth.user.role === 'admin' ? [...NAV, { id: 'admin', label: 'Admin panel', icon: 'shield' }] : NAV);
 
 function sidebar(s) {
   return `<aside class="side" aria-label="Main navigation">
@@ -4657,18 +4764,18 @@ function sidebar(s) {
       <button class="brand-name" data-act="go" data-screen="dash" title="Go to Home"><b>CDP</b> Learning Accelerator<svg class="brand-mark" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="#66BEFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-2px;margin-left:8px;--bm-t:${-Math.round(performance.now() - BOOT)}ms" aria-hidden="true"><g class="bm-nudge"><path class="bm-line" d="M3 17.5 8.5 11l4 3.2L21 4.5"></path><path class="bm-head" d="M15.5 4.5H21v5.5"></path></g></svg></button>
       <p class="tagline">The learning design tool that turns every CDP initiative into a ready, capable workforce</p>
     </div>
-    <nav class="nav">${each(NAV, n => `<button data-act="go" data-screen="${n.id}" ${s.screen === n.id ? 'aria-current="page"' : ''}>${icon(n.icon, 18)}<span>${n.label}</span></button>`)}</nav>
+    <nav class="nav">${each(navItems(s), n => `<button data-act="go" data-screen="${n.id}" ${s.screen === n.id ? 'aria-current="page"' : ''}>${icon(n.icon, 18)}<span>${n.label}</span></button>`)}</nav>
     ${when(s.saveError, `<p class="storage-note"><span style="color:var(--quantum-pale)">${esc(s.saveError)}</span></p>`)}
   </aside>`;
 }
 
 function mobileNav(s) {
-  return `<nav class="mobile-nav" aria-label="Main navigation">${each(NAV, n => `<button data-act="go" data-screen="${n.id}" ${s.screen === n.id ? 'aria-current="page"' : ''}>${n.label}</button>`)}</nav>`;
+  return `<nav class="mobile-nav" aria-label="Main navigation">${each(navItems(s), n => `<button data-act="go" data-screen="${n.id}" ${s.screen === n.id ? 'aria-current="page"' : ''}>${n.label}</button>`)}</nav>`;
 }
 
 function topbar(s, init) {
   const flow = FLOW.some(f => f.screen === s.screen) || s.screen === 'pathedit';
-  const crumb = flow && init ? `${esc(init.needs.name || 'New initiative')} · ${esc(phaseOf(s.screen === 'pathedit' ? 'paths' : s.screen))} · ${esc(TITLES[s.screen] || '')}` : (s.screen === 'dash' ? 'CDP Learning Accelerator · Home' : 'Initiatives');
+  const crumb = flow && init ? `${esc(init.needs.name || 'New initiative')} · ${esc(phaseOf(s.screen === 'pathedit' ? 'paths' : s.screen))} · ${esc(TITLES[s.screen] || '')}` : (s.screen === 'dash' ? 'CDP Learning Accelerator · Home' : ['admin', 'password'].includes(s.screen) ? 'Account' : 'Initiatives');
   return `<header class="topbar">
     <div class="topbar-left">
       ${when(s.screen !== 'dash', `<button class="btn ghost small" data-act="back" aria-label="Back to the previous page">${icon('back', 15)}<span>Back</span></button>`)}
@@ -4676,7 +4783,7 @@ function topbar(s, init) {
     </div>
     <div class="row">
       ${when(flow && init, () => `<span class="progress-chip">Framework progress <b class="tabular">${summary(init).pct}%</b></span>`)}
-      <div class="avatar" aria-label="Signed in as KE">KE</div>
+      ${userMenu(s)}
     </div>
   </header>`;
 }
@@ -5862,10 +5969,310 @@ function playHeroIntro(root, elapsed) {
 return { HERO_INTRO_MS, playHeroIntro };
 })();
 
+// ---- js/services/session.js ----
+__m["js/services/session.js"] = (function () {
+// Sign-in and the admin panel's calls to the web server. Sign-in exists only when the server has a
+// database (Render, or the organisation's own servers); a downloaded copy or the claude.ai artifact
+// has no server and runs without it.
+
+function fail(code, message) { return Object.assign(new Error(message || 'Something went wrong. Please try again.'), { code }); }
+
+async function api(method, url, body) {
+  let res;
+  try {
+    res = await fetch(url, {
+      method, cache: 'no-store', credentials: 'same-origin',
+      headers: method === 'GET' ? {} : { 'content-type': 'application/json', 'x-cdp-request': '1' },
+      body: body === undefined ? undefined : JSON.stringify(body)
+    });
+  } catch (e) { throw fail('offline', 'Could not reach the server. Check your connection and try again.'); }
+  const data = await res.json().catch(() => ({}));
+  if (res.ok) return data;
+  if (res.status === 401 && data.error === 'signed_out' && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('cdp:signed-out'));
+  throw Object.assign(fail(data.error || 'unavailable', data.message), { status: res.status, data });
+}
+
+// Returns { mode: 'none' } when this copy has no sign-in, { mode: 'signed-out', adminReady } or
+// { mode: 'signed-in', user, rafeeqUsedToday }.
+async function checkSession() {
+  if (typeof fetch !== 'function' || typeof location === 'undefined' || !/^https?:$/.test(location.protocol)) return { mode: 'none' };
+  let st;
+  try { const r = await fetch('/api/storage', { cache: 'no-store' }); st = r.ok ? await r.json() : null; } catch (e) { st = null; }
+  if (!st || !st.signIn) return { mode: 'none' };
+  const r = await fetch('/api/auth/me', { cache: 'no-store', credentials: 'same-origin' });
+  const d = await r.json().catch(() => ({}));
+  if (r.ok) return { mode: 'signed-in', user: d.user, rafeeqUsedToday: d.rafeeqUsedToday };
+  return { mode: 'signed-out', adminReady: !!d.adminReady };
+}
+
+const signIn = (username, password) => api('POST', '/api/auth/login', { username, password });
+const signOut = () => api('POST', '/api/auth/logout', {});
+const changePassword = (current, next) => api('POST', '/api/auth/password', { current, next });
+
+const admin = {
+  users: () => api('GET', '/api/admin/users'),
+  audit: (limit = 150) => api('GET', '/api/admin/audit?limit=' + limit),
+  create: body => api('POST', '/api/admin/users', body),
+  update: (id, body) => api('PATCH', '/api/admin/users/' + encodeURIComponent(id), body),
+  resetPassword: id => api('POST', '/api/admin/users/' + encodeURIComponent(id) + '/reset-password', {}),
+  signOutUser: id => api('POST', '/api/admin/users/' + encodeURIComponent(id) + '/sign-out', {})
+};
+
+return { api, checkSession, signIn, signOut, changePassword, admin };
+})();
+
+// ---- js/ui/views/admin.js ----
+__m["js/ui/views/admin.js"] = (function () {
+// Admin panel: accounts, what each account may do, and the activity log.
+const { esc, icon, each, when, plural } = __m["js/ui/dom.js"];
+const PERM_LABELS = [
+  ['create', 'Create initiatives'],
+  ['edit', 'Edit initiatives'],
+  ['delete', 'Delete and restore initiatives'],
+  ['rafeeq', 'Use Rafeeq']
+];
+const ACTIONS = {
+  'login': 'Signed in', 'logout': 'Signed out', 'login.failed': 'Failed sign-in', 'login.lockout': 'Locked out after wrong passwords',
+  'login.locked': 'Sign-in while locked', 'password.changed': 'Changed own password', 'user.created': 'Created account',
+  'user.updated': 'Changed account', 'user.password_reset': 'Issued temporary password', 'user.signed_out': 'Signed account out everywhere',
+  'accounts.seeded': 'Starting accounts created', 'admin.initial_password_set': 'Admin first password set'
+};
+const when2 = d => (d ? new Date(d).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
+
+function statusChip(u) {
+  if (u.status === 'pending' || !u.hasPassword) return '<span class="chip soft">Not set up</span>';
+  if (u.status === 'disabled') return '<span class="chip warn">Disabled</span>';
+  if (u.expiresAt && new Date(u.expiresAt).getTime() + 864e5 <= Date.now()) return '<span class="chip warn">Access ended</span>';
+  if (u.locked) return '<span class="chip warn">Locked</span>';
+  return '<span class="chip info">Active</span>';
+}
+function limits(u) {
+  if (u.role === 'admin') return 'Full access';
+  const off = PERM_LABELS.filter(([k]) => !u.permissions[k]).map(([, l]) => l.toLowerCase());
+  const bits = [off.length ? 'Cannot ' + off.join(', ').replace(' initiatives', '') : 'Full use of the tool'];
+  if (u.scope === 'own') bits.push('own initiatives only');
+  if (u.rafeeqDailyLimit != null && u.permissions.rafeeq) bits.push(`Rafeeq ${u.rafeeqToday}/${u.rafeeqDailyLimit} today`);
+  if (u.expiresAt) bits.push('until ' + new Date(u.expiresAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }));
+  return bits.join(' · ');
+}
+
+// The edit form for one account, or the create form (u = null).
+function accountForm(s, u) {
+  const creating = !u, me = s.auth.user, f = s.admin.form || {};
+  const v = k => (f[k] !== undefined ? f[k] : u ? u[k] : undefined);
+  const role = v('role') || 'member', perms = v('permissions') || { create: true, edit: true, delete: true, rafeeq: true };
+  const self = u && u.id === me.id;
+  return `<form class="card admin-form" data-submit="${creating ? 'admin-create' : 'admin-save'}" data-id="${esc(u ? u.id : '')}" novalidate>
+    <div class="row between"><h3 class="h3" style="font-size:17px">${creating ? 'New account' : `${esc(u.displayName)} <span class="tiny">${esc(u.id)}</span>`}</h3>
+      <button class="link small" type="button" data-act="admin-close">Close</button></div>
+    ${when(s.admin.formError, `<div class="notice warn" role="alert">${icon('alert', 16, '#F5A3F5')}<span>${esc(s.admin.formError)}</span></div>`)}
+    <div class="grid2">
+      <div class="field"><label for="af-name">Name</label><input class="input" id="af-name" name="displayName" maxlength="80" required value="${esc(v('displayName') || '')}" placeholder="For example, Sara Ahmed"></div>
+      <div class="field"><label for="af-user">Username</label><input class="input" id="af-user" name="username" maxlength="40" required autocapitalize="none" spellcheck="false" value="${esc(v('username') || '')}" placeholder="for example, sara.ahmed"></div>
+      <div class="field"><label for="af-role">Role</label><select class="select" id="af-role" name="role" data-chg="af-role" ${self ? 'disabled' : ''}>
+        <option value="member" ${role === 'member' ? 'selected' : ''}>Team member</option><option value="admin" ${role === 'admin' ? 'selected' : ''}>Admin</option></select>
+        ${when(self, '<span class="tiny">You cannot change your own role.</span>')}</div>
+      ${creating ? '' : `<div class="field"><label for="af-status">Status</label><select class="select" id="af-status" name="status" ${self || !u.hasPassword ? 'disabled' : ''}>
+        <option value="active" ${u.status === 'active' ? 'selected' : ''}>Active</option><option value="disabled" ${u.status === 'disabled' ? 'selected' : ''}>Disabled (signed out, cannot sign in)</option></select>
+        ${when(!u.hasPassword, '<span class="tiny">Becomes active when you issue a temporary password.</span>')}</div>`}
+    </div>
+    ${role === 'admin' ? '<p class="small">Admins can use everything, including this panel.</p>' : `
+    <fieldset class="perm-set"><legend class="label">What this person can do</legend>
+      ${each(PERM_LABELS, ([k, l]) => `<label class="perm-check"><input class="check" type="checkbox" name="perm-${k}" ${perms[k] ? 'checked' : ''}> ${l}</label>`)}
+    </fieldset>
+    <div class="grid2">
+      <div class="field"><label for="af-scope">Initiatives they see</label><select class="select" id="af-scope" name="scope">
+        <option value="all" ${(v('scope') || 'all') === 'all' ? 'selected' : ''}>All initiatives</option><option value="own" ${v('scope') === 'own' ? 'selected' : ''}>Only initiatives they created</option></select></div>
+      <div class="field"><label for="af-limit">Rafeeq requests per day</label><input class="input" id="af-limit" name="rafeeqDailyLimit" type="number" min="0" max="10000" step="1" inputmode="numeric" value="${esc(v('rafeeqDailyLimit') ?? '')}" placeholder="No limit"></div>
+      <div class="field"><label for="af-exp">Access ends on</label><input class="input" id="af-exp" name="expiresAt" type="date" value="${esc(v('expiresAt') || '')}"><span class="tiny">Leave empty for no end date.</span></div>
+    </div>`}
+    <div class="row" style="gap:10px;flex-wrap:wrap">
+      <button class="btn" type="submit" ${s.admin.busy ? 'disabled' : ''}>${creating ? 'Create account' : 'Save changes'}</button>
+      ${creating ? '' : `<button class="btn ghost" type="button" data-act="admin-reset" data-id="${esc(u.id)}">${icon('lock', 14)} ${u.hasPassword ? 'Reset password' : 'Issue temporary password'}</button>
+      ${when(!self && u.hasPassword, `<button class="btn ghost" type="button" data-act="admin-signout" data-id="${esc(u.id)}">Sign out everywhere</button>`)}`}
+    </div>
+    ${creating ? '<p class="tiny" style="margin:0">A one-time temporary password is shown after you create the account. The person sets their own password when they first sign in.</p>' : ''}
+  </form>`;
+}
+
+function adminView(s) {
+  const a = s.admin || {};
+  if (!a.users) return `<div class="empty"><span class="spinner"></span><span class="small">Loading accounts…</span></div>`;
+  const tab = a.tab || 'accounts';
+  const editing = a.editId && a.users.find(u => u.id === a.editId);
+  const counts = { admin: a.users.filter(u => u.role === 'admin').length, member: a.users.filter(u => u.role === 'member').length };
+  return `<section class="stack" style="gap:18px">
+    <div class="row between" style="align-items:flex-end">
+      <div class="stack" style="gap:6px"><h2 style="font-size:22px">Admin panel</h2>
+        <p class="lead">Create accounts, decide what each person can do, and see who did what. Changes apply straight away.</p></div>
+      ${when(tab === 'accounts', '<button class="btn" data-act="admin-new">New account ' + icon('arrow', 15) + '</button>')}
+    </div>
+    <div class="tabs" role="tablist" aria-label="Admin panel">
+      <button class="tab" role="tab" aria-selected="${tab === 'accounts'}" data-act="admin-tab" data-tab="accounts">Accounts <span class="chip soft" style="padding:1px 8px">${a.users.length}</span></button>
+      <button class="tab" role="tab" aria-selected="${tab === 'audit'}" data-act="admin-tab" data-tab="audit">Activity log</button>
+    </div>
+    ${when(a.temp, () => `<div class="notice ok temp-pass" role="status">${icon('lock', 18, '#8BD46A')}<div class="stack" style="gap:6px;flex:1">
+      <b>Temporary password for ${esc(a.temp.name)} (${esc(a.temp.id)}, username ${esc(a.temp.username)})</b>
+      <code class="pass">${esc(a.temp.password)}</code>
+      <span class="small">Give it to them in person or by phone. It is shown only once and must be changed at first sign-in.</span></div>
+      <div class="stack" style="gap:6px"><button class="btn small" data-act="admin-copy-temp">${icon('copy', 14)} Copy</button><button class="btn small ghost" data-act="admin-hide-temp">Done</button></div></div>`)}
+    ${tab === 'accounts' ? `
+      ${when(a.creating, () => accountForm(s, null))}
+      ${when(editing, () => accountForm(s, editing))}
+      <div class="card" style="padding:8px 24px 14px"><div class="table-wrap"><table class="data" style="min-width:900px">
+        <thead><tr><th>ID</th><th>Name</th><th>Role</th><th>Status</th><th>Limits</th><th>Last sign-in</th><th class="num">Action</th></tr></thead>
+        <tbody>${each(a.users, u => `<tr class="${a.editId === u.id ? 'hl' : ''}">
+          <td class="tabular" style="white-space:nowrap">${esc(u.id)}</td>
+          <td><b style="font-weight:500">${esc(u.displayName)}</b><br><span class="tiny">${esc(u.username)}${u.id === s.auth.user.id ? ' · you' : ''}</span></td>
+          <td>${u.role === 'admin' ? 'Admin' : 'Team member'}</td>
+          <td>${statusChip(u)}</td>
+          <td class="small" style="max-width:300px">${esc(limits(u))}</td>
+          <td class="small" style="white-space:nowrap">${esc(when2(u.lastLoginAt))}</td>
+          <td class="num"><button class="btn small ghost" data-act="admin-edit" data-id="${esc(u.id)}">${icon('edit', 14)} Edit</button></td></tr>`)}</tbody></table></div></div>
+      <p class="tiny">${plural(counts.admin, 'admin')} · ${plural(counts.member, 'team member')}. Every account keeps its ID for good; names and usernames can change.</p>`
+    : `<div class="card" style="padding:8px 24px 14px">${a.audit ? `<div class="table-wrap"><table class="data" style="min-width:820px">
+        <thead><tr><th>When</th><th>Who</th><th>What</th><th>Account</th><th>Details</th></tr></thead>
+        <tbody>${each(a.audit, e => `<tr>
+          <td class="small" style="white-space:nowrap">${esc(when2(e.at))}</td>
+          <td class="small">${esc(e.userName || e.userId || 'System')}</td>
+          <td class="small">${esc(ACTIONS[e.action] || e.action)}</td>
+          <td class="small tabular">${esc(e.target || '')}</td>
+          <td class="tiny" style="max-width:320px;overflow-wrap:anywhere">${esc(detailText(e))}</td></tr>`)}</tbody></table></div>
+        <p class="tiny">The latest ${a.audit.length} events.</p>` : '<div class="empty"><span class="spinner"></span></div>'}</div>`}
+  </section>`;
+}
+
+function detailText(e) {
+  const d = e.detail || {};
+  if (e.action === 'login.failed') return { wrong_password: 'Wrong password', unknown_user: `Unknown username "${d.username || ''}"`, not_set_up: 'Account not set up', disabled: 'Account disabled', expired: 'Access ended' }[d.reason] || '';
+  if (e.action === 'user.created') return `${d.username} as ${d.role === 'admin' ? 'admin' : 'team member'}`;
+  if (e.action === 'user.updated') return Object.entries(d).map(([k, v]) => `${{ display_name: 'name', rafeeq_daily_limit: 'Rafeeq limit', expires_at: 'access ends' }[k] || k}: ${v === null ? 'none' : typeof v === 'object' ? Object.entries(v).filter(([, on]) => !on).map(([p]) => 'no ' + p).join(', ') || 'all allowed' : v}`).join('; ');
+  return '';
+}
+
+return { PERM_LABELS, adminView };
+})();
+
+// ---- js/ui/authActions.js ----
+__m["js/ui/authActions.js"] = (function () {
+// Actions for sign-in, the account menu and the admin panel.
+const { state, render, go, say } = __m["js/ui/store.js"];
+const { signIn, signOut, changePassword, admin } = __m["js/services/session.js"];
+const { PERM_LABELS } = __m["js/ui/views/admin.js"];
+let onSignedIn = () => {};
+function setSignedInHandler(fn) { onSignedIn = fn; }
+
+const setAuth = patch => { state.auth = { ...state.auth, ...patch }; render(); };
+const setAdmin = patch => { state.admin = { ...state.admin, ...patch }; render(); };
+
+async function loadAdmin(what = 'users') {
+  try {
+    if (what === 'users') setAdmin({ users: (await admin.users()).users });
+    else setAdmin({ audit: (await admin.audit()).items });
+  } catch (e) { say(e.message); }
+}
+
+// Reads the account form into the shape the server expects.
+function readForm(f, creating) {
+  const val = n => (f.elements[n] ? f.elements[n].value : undefined);
+  const out = { displayName: val('displayName'), username: val('username') };
+  if (f.elements.role && !f.elements.role.disabled) out.role = val('role');
+  else if (creating) out.role = 'member';
+  if (f.elements.status && !f.elements.status.disabled) out.status = val('status');
+  if (f.elements.scope) {
+    out.permissions = Object.fromEntries(PERM_LABELS.map(([k]) => [k, !!(f.elements['perm-' + k] && f.elements['perm-' + k].checked)]));
+    out.scope = val('scope');
+    out.rafeeqDailyLimit = val('rafeeqDailyLimit') === '' ? null : Number(val('rafeeqDailyLimit'));
+    out.expiresAt = val('expiresAt') || null;
+  }
+  return out;
+}
+const showTemp = (u, password) => ({ id: u.id, name: u.displayName, username: u.username, password });
+
+const submits = {
+  'sign-in': async f => {
+    const username = f.elements.username.value.trim(), password = f.elements.password.value;
+    if (!username || !password) return setAuth({ error: 'Enter your username and password.', username });
+    setAuth({ busy: true, error: null, username });
+    try {
+      const me = await signIn(username, password);
+      state.auth = { mode: 'signed-in', user: me.user, rafeeqUsedToday: me.rafeeqUsedToday };
+      onSignedIn(me.user);
+    } catch (e) { setAuth({ busy: false, error: e.message }); document.getElementById('login-pass')?.focus(); }
+  },
+  'change-password': async f => {
+    const current = f.elements.current.value, next = f.elements.next.value, again = f.elements.again.value;
+    if (!current || !next) return setAuth({ error: 'Fill in all three fields.' });
+    if (next !== again) return setAuth({ error: 'The two new passwords do not match.' });
+    const wasRequired = !!state.auth.user?.mustChange;
+    setAuth({ busy: true, error: null });
+    try {
+      const me = await changePassword(current, next);
+      state.auth = { mode: 'signed-in', user: me.user, rafeeqUsedToday: me.rafeeqUsedToday };
+      if (wasRequired) onSignedIn(me.user);
+      else { go('dash'); say('Password changed.'); }
+    } catch (e) { setAuth({ busy: false, error: e.message }); }
+  },
+  'admin-create': async f => {
+    setAdmin({ busy: true, formError: null });
+    try {
+      const { user, temporaryPassword } = await admin.create(readForm(f, true));
+      state.admin = { ...state.admin, busy: false, creating: false, form: null, temp: showTemp(user, temporaryPassword) };
+      await loadAdmin('users');
+    } catch (e) { setAdmin({ busy: false, formError: e.message }); }
+  },
+  'admin-save': async f => {
+    setAdmin({ busy: true, formError: null });
+    try {
+      await admin.update(f.dataset.id, readForm(f, false));
+      state.admin = { ...state.admin, busy: false, editId: null, form: null };
+      await loadAdmin('users');
+      say('Changes saved.');
+    } catch (e) { setAdmin({ busy: false, formError: e.message }); }
+  }
+};
+
+const authClicks = {
+  'sign-out': async () => {
+    try { await signOut(); } catch (e) { /* signed out locally anyway */ }
+    window.location.reload();
+  },
+  'admin-tab': el => { setAdmin({ tab: el.dataset.tab }); if (el.dataset.tab === 'audit') loadAdmin('audit'); },
+  'admin-new': () => setAdmin({ creating: true, editId: null, form: null, formError: null }),
+  'admin-edit': el => { setAdmin({ editId: el.dataset.id, creating: false, form: null, formError: null }); window.scrollTo?.(0, 0); },
+  'admin-close': () => setAdmin({ editId: null, creating: false, form: null, formError: null }),
+  'admin-reset': async el => {
+    try {
+      const { user, temporaryPassword } = await admin.resetPassword(el.dataset.id);
+      state.admin = { ...state.admin, editId: null, temp: showTemp(user, temporaryPassword) };
+      await loadAdmin('users');
+    } catch (e) { say(e.message); }
+  },
+  'admin-signout': async el => {
+    try { await admin.signOutUser(el.dataset.id); say('Signed out on every device.'); } catch (e) { say(e.message); }
+  },
+  'admin-copy-temp': async () => {
+    try { await navigator.clipboard.writeText(state.admin.temp.password); say('Copied.'); }
+    catch (e) { say('Copying is blocked here. Select the password and copy it by hand.'); }
+  },
+  'admin-hide-temp': () => setAdmin({ temp: null })
+};
+
+// Role changes redraw the form so permission fields appear or disappear.
+const authChanges = {
+  'af-role': el => {
+    const f = el.form;
+    setAdmin({ form: { ...readForm(f, !f.dataset.id), role: el.value } });
+  }
+};
+
+return { setSignedInHandler, loadAdmin, submits, authClicks, authChanges };
+})();
+
 // ---- js/main.js ----
 __m["js/main.js"] = (function () {
 // Entry point: picks the screen view, renders it, and routes DOM events to the actions.
-const { state, subscribe, active, render } = __m["js/ui/store.js"];
+const { state, subscribe, active, render, allowed, say } = __m["js/ui/store.js"];
 const { boot } = __m["js/ui/store.js"];
 const { clicks, changes, inputs, handleUpload } = __m["js/ui/actions.js"];
 const { createRepository } = __m["js/services/storage.js"];
@@ -5881,12 +6288,24 @@ const { wireJourneys } = __m["js/ui/journey.js"];
 const { playHeroIntro, HERO_INTRO_MS } = __m["js/ui/heroIntro.js"];
 const { askPanel, fabMarkup } = __m["js/ui/views/rafiq.js"];
 const { rafiqAvailable } = __m["js/services/rafiq.js"];
+const { checkSession } = __m["js/services/session.js"];
+const { loginView, passwordView } = __m["js/ui/views/auth.js"];
+const { adminView } = __m["js/ui/views/admin.js"];
+const { submits, authClicks, authChanges, setSignedInHandler, loadAdmin } = __m["js/ui/authActions.js"];
 const VIEWS = {
   dash: homeView, ongoing: listView, done: listView, repo: repoView,
   needs: needsView, personas: personasView, proficiency: proficiencyView, capability: capabilityView,
   learning: learningView, assess: assessView, evidence: evidenceView,
-  upload: uploadView, classify: classifyView, map: mapView, paths: pathsView, pathedit: pathEditView, handoff: handoffView
+  upload: uploadView, classify: classifyView, map: mapView, paths: pathsView, pathedit: pathEditView, handoff: handoffView,
+  admin: s => {
+    if (!s.auth.user || s.auth.user.role !== 'admin') return homeView(s, active());
+    if (!s.admin.users && !s.admin.loading) { state.admin.loading = true; loadAdmin('users').finally(() => { state.admin.loading = false; }); }
+    return adminView(s);
+  },
+  password: s => (s.auth.user ? passwordView(s, { required: false }) : homeView(s, active()))
 };
+Object.assign(clicks, authClicks);
+Object.assign(changes, authChanges);
 const FLOW_SCREENS = ['needs', 'personas', 'proficiency', 'capability', 'learning', 'assess', 'evidence', 'upload', 'classify', 'map', 'paths', 'pathedit', 'handoff'];
 
 const root = document.getElementById('app');
@@ -5906,6 +6325,8 @@ function view(s) {
 }
 
 function paint(s) {
+  if (s.auth.mode === 'signed-out') { root.innerHTML = loginView(s) + (s.toast ? `<div class="toast" role="status">${esc(s.toast)}</div>` : ''); focusFirst('#login-user'); return; }
+  if (s.auth.mode === 'signed-in' && s.auth.user.mustChange) { root.innerHTML = passwordView(s, { required: true }); focusFirst('#pw-current'); return; }
   if (!s.ready) { root.innerHTML = `<div class="empty" style="min-height:60vh;justify-content:center"><span class="spinner"></span><span class="small">Loading your initiatives…</span></div>`; return; }
   // Keep focus and caret position across re-renders.
   const entering = s.screen !== shownScreen;
@@ -5917,6 +6338,7 @@ function paint(s) {
     ${askPanel(s)}
     ${s.toast ? `<div class="toast" role="status">${esc(s.toast)}</div>` : ''}`;
   [...root.querySelectorAll('.table-wrap, .paper-wrap, .journey')].forEach((x, i) => { const v = scrollers[i]; if (v) { const [t, l] = v.split(':'); x.scrollTop = +t; x.scrollLeft = +l; } });
+  applyPermissions(root);
   wireJourneys(root);
   const sinceEnter = performance.now() - enteredAt;
   if (s.screen === 'dash' && sinceEnter < HERO_INTRO_MS) playHeroIntro(root, sinceEnter);
@@ -5932,6 +6354,20 @@ function paint(s) {
 // The "Ask Rafeeq" chat is switched off for now: Rafeeq only helps polish work through the
 // suggestion cards on each screen. Set to true to bring the chat back.
 const RAFEEQ_CHAT = false;
+
+function focusFirst(sel) {
+  const el = root.querySelector(sel);
+  if (el && !root.contains(document.activeElement)) el.focus();
+}
+
+// Removes buttons for actions the signed-in account may not use. Cosmetic only: the server refuses
+// them anyway.
+function applyPermissions(el) {
+  if (!state.auth.user) return;
+  const drop = sel => el.querySelectorAll(sel).forEach(x => x.remove());
+  if (!allowed('create')) drop('[data-act="start-new"]');
+  if (!allowed('delete')) drop('[data-key="confirmDelete"]:not([data-val=""]), [data-act="delete-init"], [data-act="show-deleted"], [data-act="restore-init"]');
+}
 
 // "Ask Rafeeq" lives outside #app so redraws never restart its entrance animation.
 let fab = null, fabShown = false;
@@ -5981,15 +6417,49 @@ root.addEventListener('drop', e => {
   if (f) handleUpload(f);
 });
 
+// Forms (sign-in, passwords, admin panel) are handled in script.
+root.addEventListener('submit', e => {
+  const f = e.target.closest('form[data-submit]');
+  if (!f) return;
+  e.preventDefault();
+  if (submits[f.dataset.submit]) submits[f.dataset.submit](f);
+});
+// Any request that finds the session gone brings back the sign-in page.
+window.addEventListener('cdp:signed-out', () => {
+  if (state.auth.mode !== 'signed-in') return;
+  state.auth = { mode: 'signed-out', error: 'You were signed out (inactive for a while, or the admin changed your account). Sign in again.' };
+  render();
+});
+
 // Enter sends a message to Rafeeq (Shift+Enter adds a line).
 root.addEventListener('keydown', e => {
   if (e.target.id === 'rafiq-input' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); clicks['rafiq-send'](); }
 });
 
+// Start: with sign-in on, nothing loads until someone has signed in and set their own password.
+let started = false;
+function startApp() {
+  if (started) return;
+  started = true;
+  // Rafeeq appears only where a model can be reached (not in a downloaded copy) and the account may use it.
+  rafiqAvailable().then(on => { if (on && allowed('rafeeq')) { state.rafiq = { ...state.rafiq, on: true }; render(); } });
+  createRepository().then(boot).catch(() => { state.ready = true; render(); });
+}
+setSignedInHandler(user => {
+  if (user.mustChange) { render(); return; }
+  state.screen = 'dash';
+  render();
+  startApp();
+  say(`Signed in as ${user.displayName} (${user.id}).`);
+});
 render();
-// Rafeeq appears only where Claude can be reached (not in a downloaded copy).
-rafiqAvailable().then(on => { if (on) { state.rafiq = { ...state.rafiq, on: true }; render(); } });
-createRepository().then(boot).catch(() => { state.ready = true; render(); });
+checkSession().then(sess => {
+  if (sess.mode === 'none') { state.auth = { mode: 'none' }; startApp(); return; }
+  if (sess.mode === 'signed-out') { state.auth = { mode: 'signed-out', adminReady: sess.adminReady }; render(); return; }
+  state.auth = { mode: 'signed-in', user: sess.user, rafeeqUsedToday: sess.rafeeqUsedToday };
+  render();
+  if (!sess.user.mustChange) startApp();
+}).catch(() => { state.auth = { mode: 'none' }; startApp(); });
 
 return {  };
 })();
