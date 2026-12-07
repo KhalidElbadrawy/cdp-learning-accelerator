@@ -32,5 +32,16 @@ In Render: **New → Blueprint**, pick this repo, enter `ANTHROPIC_API_KEY`, and
 `render.yaml` builds the page and starts `server.mjs` as a free web service.
 Every push to `main` redeploys automatically; the tests run first, and a failing build leaves the live version untouched.
 
-## Hosting notes
-Initiatives are saved in each visitor's own browser (localStorage), not shared between people.
+## Shared storage (PostgreSQL)
+With `DATABASE_URL` set, initiatives are kept in Postgres and everyone using the site sees the same
+ones. Without it, each browser keeps its own (and inside claude.ai, the artifact's database is used).
+- Tables are created on start-up (`server/db.mjs`): `initiatives` and `initiative_history`.
+- Every save carries the version it was based on; a save on top of someone else's newer change is
+  refused, and that person is shown the newer version. Colleagues' changes appear within 15 seconds.
+- Deletes are soft: deleted initiatives can be restored from **Recently deleted** on the Ongoing
+  Initiatives page. History and deleted initiatives are kept for `HISTORY_DAYS` (default 90).
+- Initiatives saved in a browser before the database was connected can be moved in with one click.
+- `DATABASE_SSL=require` for servers that need TLS (for example an External connection string).
+- Database tests: `TEST_DATABASE_URL=postgres://... npm test` (use a disposable database).
+
+There is no sign-in yet: anyone with the link can see, change, delete and restore initiatives.

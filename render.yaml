@@ -13,3 +13,5 @@ services:
     envVars:
       - key: ANTHROPIC_API_KEY
         sync: false   # Render asks for the value when you apply the blueprint
+      - key: DATABASE_URL
+        sync: false   # the Postgres database's Internal Database URL

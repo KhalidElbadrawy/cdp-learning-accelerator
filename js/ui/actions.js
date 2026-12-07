@@ -12,6 +12,7 @@ import { generatePath } from '../engine/paths.js';
 import { buildDocument } from '../engine/document.js';
 import { currentEmail, mailtoUrl, shortEmailBody } from '../engine/email.js';
 import { readSpreadsheet, downloadTemplate, saveFile } from '../services/files.js';
+import { forgetBrowserCopies } from '../services/storage.js';
 import { suggestMapping } from '../engine/suggest.js';
 import { documentFile } from './views/document.js';
 import { rafiqClicks, rafiqInputs } from './rafiqActions.js';
@@ -69,6 +70,38 @@ export const clicks = {
     const gone = await removeInitiative(el.dataset.id);
     state.ui = { ...state.ui, confirmDelete: null };
     say(`"${(gone && gone.needs.name) || 'Initiative'}" deleted.`);
+  },
+  // Shared database: copies initiatives saved only in this browser into the shared space.
+  'move-local': async () => {
+    const list = state.browserOnly || [];
+    if (!list.length || !state.repo) return;
+    setUi({ moving: true });
+    const moved = [];
+    let failed = 0;
+    for (const init of list) {
+      try { await state.repo.save(init); moved.push(init.id); }
+      catch (e) { if (e.code === 'conflict') moved.push(init.id); else failed++; }
+    }
+    forgetBrowserCopies(moved);
+    try { state.inits = (await state.repo.list()).filter(i => i.created); } catch (e) { /* keep what is shown */ }
+    state.browserOnly = list.filter(i => !moved.includes(i.id));
+    state.ui = { ...state.ui, moving: false };
+    say(failed ? `${moved.length} moved; ${failed} could not be moved. Try again.` : `${moved.length} initiative${moved.length === 1 ? '' : 's'} moved to the shared space.`);
+  },
+  'show-deleted': async () => {
+    if (!state.repo?.deleted) return;
+    state.deleted = 'loading'; render();
+    try { state.deleted = await state.repo.deleted(); } catch (e) { state.deleted = null; say(e.message); return; }
+    render();
+  },
+  'hide-deleted': () => { state.deleted = null; render(); },
+  'restore-init': async el => {
+    try {
+      const init = await state.repo.restore(el.dataset.id);
+      state.inits = [...state.inits.filter(x => x.id !== init.id), init];
+      state.deleted = Array.isArray(state.deleted) ? state.deleted.filter(x => x.id !== init.id) : null;
+      say(`"${init.needs.name || 'Initiative'}" restored.`);
+    } catch (e) { say(e.message); }
   },
   'reset-progress': () => {
     update(i => ({ ...newInitiative(i.id), created: true, started: i.started, due: i.due, needs: { ...i.needs } }));

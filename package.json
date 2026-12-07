@@ -1,7 +1,8 @@
 {
   "type": "module",
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.14.0"
+    "@anthropic-ai/sdk": "^1.14.0",
+    "pg": "^8.23.1"
   },
   "name": "cdp-learning-accelerator",
   "private": true,

@@ -2,12 +2,15 @@
 // through update(), which saves it (debounced) and re-renders. UI-only state (open panels, tabs,
 // filters) lives in `ui` and is never saved.
 import { newInitiative, normalizeInitiative } from '../engine/initiative.js';
+import { browserOnlyInitiatives } from '../services/storage.js';
 
 const listeners = new Set();
 export const state = {
   ready: false, repo: null, repoKind: 'local',
   inits: [], activeId: null, draft: null,
   screen: 'dash', hist: [], ui: {}, toast: null, saving: false, saveError: null,
+  // Shared database only: initiatives still saved only in this browser, and recently deleted ones.
+  browserOnly: [], deleted: null,
   // Rafeeq (AI assistant): on only when Claude is reachable here; results and chat are never saved.
   rafiq: { on: false, results: {}, chat: [], open: false, busy: false, draft: '', partial: '', chatError: null }
 };
@@ -71,7 +74,20 @@ export async function saveNow(id) {
   const init = state.inits.find(x => x.id === id);
   if (!init || !state.repo) return;
   try { await state.repo.save(init); if (state.saveError) { state.saveError = null; render(); } }
-  catch (e) { state.saveError = e.message || 'Saving failed.'; render(); }
+  catch (e) {
+    if (e.code === 'conflict') {
+      // Someone else saved (or deleted) this initiative first: show their version, never overwrite it.
+      if (e.current) {
+        state.inits = state.inits.map(x => (x.id === id ? e.current : x));
+        state.saveError = 'Someone else saved this initiative while you were working on it. Their version is shown now, so please redo your last change.';
+      } else {
+        state.inits = state.inits.filter(x => x.id !== id);
+        if (state.activeId === id) { state.activeId = null; state.screen = 'dash'; }
+        state.saveError = 'Someone else deleted this initiative. You can bring it back from Recently deleted on the Ongoing Initiatives page.';
+      }
+    } else state.saveError = e.message || 'Saving failed.';
+    render();
+  }
 }
 
 export function startDraft() {
@@ -99,11 +115,19 @@ export async function boot(repo) {
   const latest = [...state.inits].sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))[0];
   state.activeId = latest ? latest.id : null;
   state.ready = true;
-  // Other viewers' changes arrive here; the open initiative keeps this viewer's edits.
-  repo.subscribe(list => {
+  if (repo.kind === 'server') state.browserOnly = browserOnlyInitiatives(state.inits);
+  // Other viewers' changes arrive here. The open initiative keeps this viewer's copy while a save of
+  // theirs is pending; otherwise everyone's latest version is shown.
+  repo.subscribe((list, versions) => {
     const mine = active();
-    state.inits = list.filter(i => i.created).map(i => (mine && i.id === mine.id ? mine : i));
+    const keepMine = id => mine && id === mine.id && timers.has(id);
+    state.inits = list.filter(i => i.created).map(i => {
+      if (keepMine(i.id)) return mine;
+      if (versions && repo.accept) repo.accept(i.id, versions.get(i.id));
+      return i;
+    });
     if (mine && mine.created && !state.inits.some(i => i.id === mine.id)) state.activeId = null;
+    if (repo.kind === 'server') state.browserOnly = browserOnlyInitiatives(state.inits);
     render();
   });
   render();
