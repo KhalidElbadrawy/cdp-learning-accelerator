@@ -501,6 +501,13 @@ main.enter .hero-text > * { animation: none; }
 .temp-pass { align-items: center; flex-wrap: wrap; }
 .temp-pass code.pass { font: 600 18px/1.3 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .04em; color: #fff; background: rgba(0,0,0,.3); padding: 8px 12px; border-radius: 8px; align-self: flex-start; user-select: all; }
 
+/* ---- approval gates ---- */
+.gate-panel { gap: 12px; border-color: rgba(0,149,255,.45); }
+.gate-panel.gate-approved { border-color: rgba(78,167,46,.55); background: rgba(78,167,46,.06); }
+.gate-panel.gate-returned, .gate-panel.gate-changed { border-color: rgba(233,67,233,.5); }
+.nav-badge { margin-left: auto; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px; background: var(--quantum, #E943E9); color: #fff; font-size: 11.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
+.locked-note { align-self: center; color: var(--quantum-pale); }
+
 </style>
 </head>
 <body>
@@ -2481,8 +2488,14 @@ const FLOW = [
   { screen: 'handoff', phase: 'design', label: 'Design Document Hand-off', opens: 'reviewed' }
 ];
 
+// An extra rule the app can add on top of the gates: approval gates, when sign-in is on.
+// guard = { allows(init, screen) -> boolean, stop(init) -> screen to stay on, or null }
+let openGuard = null;
+function setOpenGuard(guard) { openGuard = guard; }
+
 function canOpen(init, screen) {
   const step = FLOW.find(f => f.screen === screen);
+  if (openGuard && step && !openGuard.allows(init, screen)) return false;
   if (!step || !step.opens) return true;
   return !!gates(init)[step.opens];
 }
@@ -2491,8 +2504,11 @@ function canOpen(init, screen) {
 function nextScreen(init) {
   const g = gates(init);
   const order = [['needs', 'needs'], ['personas', 'personas'], ['proficiency', 'proficiency'], ['capability', 'capability'], ['learning', 'learning'], ['assess', 'assess'], ['evidence', 'assessConfirmed'], ['upload', 'upload'], ['classify', 'classified'], ['map', 'mapped'], ['paths', 'reviewed'], ['handoff', 'handoff']];
-  for (const [screen, gate] of order) if (!g[gate]) return screen;
-  return 'handoff';
+  let next = 'handoff';
+  for (const [screen, gate] of order) if (!g[gate]) { next = screen; break; }
+  // Waiting at an approval gate: stay on the screen where it is submitted.
+  if (openGuard && !openGuard.allows(init, next)) return openGuard.stop(init) || next;
+  return next;
 }
 
 const COUNTED = ['needs', 'personas', 'proficiency', 'capability', 'learning', 'assess', 'assessConfirmed', 'upload', 'classified', 'mapped', 'generated', 'reviewed', 'handoff'];
@@ -2527,7 +2543,7 @@ function phaseStates(init) {
   };
 }
 
-return { SCHEMA, processList, newInitiative, normalizeInitiative, personaTitle, modesOf, assessOf, profiledPersonas, pathContext, gates, FLOW, canOpen, nextScreen, summary, phaseStates };
+return { SCHEMA, processList, newInitiative, normalizeInitiative, personaTitle, modesOf, assessOf, profiledPersonas, pathContext, gates, FLOW, setOpenGuard, canOpen, nextScreen, summary, phaseStates };
 })();
 
 // ---- js/services/platform.js ----
@@ -2755,6 +2771,10 @@ const state = {
   browserOnly: [], deleted: null,
   // Sign-in (only when the server has it): mode 'none' | 'checking' | 'signed-out' | 'signed-in'.
   auth: { mode: 'checking' }, admin: {},
+  // Feature switches reported by the server (features.json).
+  features: {},
+  // Approval gates (only with sign-in): each initiative's gate states, what waits for this user.
+  approvals: { enabled: false, gates: [], byInitiative: {}, waiting: 0, canApprove: false, settings: { overdueDays: 1, escalateDays: 1 } },
   // Rafeeq (AI assistant): on only when Claude is reachable here; results and chat are never saved.
   rafiq: { on: false, results: {}, chat: [], open: false, busy: false, draft: '', partial: '', chatError: null }
 };
@@ -2798,10 +2818,17 @@ function allowed(perm) {
   return !u || u.role === 'admin' || !!(u.permissions && u.permissions[perm]);
 }
 
+// The gate of this initiative that is waiting for approval, if any.
+function pendingGate(id) {
+  const st = (state.approvals.byInitiative || {})[id] || {};
+  return Object.keys(st).find(k => st[k].status === 'pending') || null;
+}
+
 function update(fn, { silent = false } = {}) {
   const cur = active();
   if (!cur) return;
   if (cur.created && !allowed('edit')) { say('Your account can view initiatives but not change them. Ask the admin.'); return; }
+  if (cur.created && pendingGate(cur.id)) { say('This initiative is waiting for approval, so it is read-only until the approver decides or the submission is withdrawn.'); return; }
   const next = { ...fn(cur), updatedAt: new Date().toISOString() };
   if (state.draft && state.draft.id === next.id && !next.created) state.draft = next;
   else {
@@ -2887,7 +2914,7 @@ async function boot(repo) {
 
 const _normalize = normalizeInitiative;
 
-return { state, subscribe, render, active, say, setUi, go, back, allowed, update, saveNow, startDraft, removeInitiative, boot, _normalize };
+return { state, subscribe, render, active, say, setUi, go, back, allowed, pendingGate, update, saveNow, startDraft, removeInitiative, boot, _normalize };
 })();
 
 // ---- js/rules/durations.js ----
@@ -3388,6 +3415,427 @@ async function downloadTemplate() {
 return { loadSheetJS, readSpreadsheet, saveFile, templateRows, downloadTemplate };
 })();
 
+// ---- js/services/session.js ----
+__m["js/services/session.js"] = (function () {
+// Sign-in and the admin panel's calls to the web server. Sign-in exists only when the server has a
+// database (Render, or the organisation's own servers); a downloaded copy or the claude.ai artifact
+// has no server and runs without it.
+
+function fail(code, message) { return Object.assign(new Error(message || 'Something went wrong. Please try again.'), { code }); }
+
+async function api(method, url, body) {
+  let res;
+  try {
+    res = await fetch(url, {
+      method, cache: 'no-store', credentials: 'same-origin',
+      headers: method === 'GET' ? {} : { 'content-type': 'application/json', 'x-cdp-request': '1' },
+      body: body === undefined ? undefined : JSON.stringify(body)
+    });
+  } catch (e) { throw fail('offline', 'Could not reach the server. Check your connection and try again.'); }
+  const data = await res.json().catch(() => ({}));
+  if (res.ok) return data;
+  if (res.status === 401 && data.error === 'signed_out' && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('cdp:signed-out'));
+  throw Object.assign(fail(data.error || 'unavailable', data.message), { status: res.status, data });
+}
+
+// Returns { mode: 'none' } when this copy has no sign-in, { mode: 'signed-out', adminReady } or
+// { mode: 'signed-in', user, rafeeqUsedToday }.
+async function checkSession() {
+  if (typeof fetch !== 'function' || typeof location === 'undefined' || !/^https?:$/.test(location.protocol)) return { mode: 'none' };
+  let st;
+  try { const r = await fetch('/api/storage', { cache: 'no-store' }); st = r.ok ? await r.json() : null; } catch (e) { st = null; }
+  if (!st || !st.signIn) return { mode: 'none' };
+  const features = { approvals: !!st.approvals, contentEditor: !!st.contentEditor };
+  const r = await fetch('/api/auth/me', { cache: 'no-store', credentials: 'same-origin' });
+  const d = await r.json().catch(() => ({}));
+  if (r.ok) return { mode: 'signed-in', user: d.user, rafeeqUsedToday: d.rafeeqUsedToday, features };
+  return { mode: 'signed-out', adminReady: !!d.adminReady, features };
+}
+
+const signIn = (username, password) => api('POST', '/api/auth/login', { username, password });
+const signOut = () => api('POST', '/api/auth/logout', {});
+const changePassword = (current, next) => api('POST', '/api/auth/password', { current, next });
+
+const admin = {
+  users: () => api('GET', '/api/admin/users'),
+  audit: (limit = 150) => api('GET', '/api/admin/audit?limit=' + limit),
+  create: body => api('POST', '/api/admin/users', body),
+  update: (id, body) => api('PATCH', '/api/admin/users/' + encodeURIComponent(id), body),
+  resetPassword: id => api('POST', '/api/admin/users/' + encodeURIComponent(id) + '/reset-password', {}),
+  signOutUser: id => api('POST', '/api/admin/users/' + encodeURIComponent(id) + '/sign-out', {})
+};
+
+return { api, checkSession, signIn, signOut, changePassword, admin };
+})();
+
+// ---- js/services/approvals.js ----
+__m["js/services/approvals.js"] = (function () {
+// Approval gates: calls to the web server. Approvals exist only with sign-in (a database connected).
+const { api } = __m["js/services/session.js"];
+const enc = encodeURIComponent;
+const approvalsApi = {
+  status: () => api('GET', '/api/approvals/status'),
+  queue: () => api('GET', '/api/approvals/queue'),
+  history: id => api('GET', `/api/approvals/${enc(id)}/history`),
+  act: (id, gate, action, body = {}) => api('POST', `/api/approvals/${enc(id)}/${enc(gate)}/${action}`, body),
+  settings: () => api('GET', '/api/admin/approvals'),
+  saveSettings: body => api('PUT', '/api/admin/approvals', body),
+  delegate: body => api('POST', '/api/admin/approvals/delegations', body),
+  revoke: id => api('POST', `/api/admin/approvals/delegations/${enc(id)}/revoke`, {})
+};
+
+return { approvalsApi };
+})();
+
+// ---- js/ui/approvalActions.js ----
+__m["js/ui/approvalActions.js"] = (function () {
+// Actions for approval gates, and the rule that keeps screens past an unapproved gate closed.
+const { state, render, say, go } = __m["js/ui/store.js"];
+const { approvalsApi } = __m["js/services/approvals.js"];
+const { setOpenGuard } = __m["js/engine/initiative.js"];
+// Screens that need each gate approved first.
+const AFTER = {
+  define: ['learning', 'assess', 'evidence', 'upload', 'classify', 'map', 'paths', 'pathedit', 'handoff'],
+  learning: ['upload', 'classify', 'map', 'paths', 'pathedit', 'handoff']
+};
+const approved = (id, key) => (((state.approvals.byInitiative || {})[id] || {})[key] || {}).status === 'approved';
+
+function installApprovalGuard() {
+  setOpenGuard({
+    allows(init, screen) {
+      if (!state.approvals.enabled || !init) return true;
+      if (AFTER.define.includes(screen) && !approved(init.id, 'define')) return false;
+      if (AFTER.learning.includes(screen) && !approved(init.id, 'learning')) return false;
+      return true;
+    },
+    stop(init) {
+      if (!approved(init.id, 'define')) return 'capability';
+      if (!approved(init.id, 'learning')) return 'evidence';
+      return null;
+    }
+  });
+}
+// Why a screen is closed, when an approval is the reason.
+function blockedByApproval(init, screen) {
+  if (!state.approvals.enabled || !init) return null;
+  if (AFTER.define.includes(screen) && !approved(init.id, 'define')) return 'The Define gate needs approval before Learning Modes open. Submit it on the Capability Architecture screen.';
+  if (AFTER.learning.includes(screen) && !approved(init.id, 'learning')) return 'The Learning and assessment gate needs approval before Upload Activities opens. Submit it on the Readiness Evidence screen.';
+  return null;
+}
+
+function apply(st) {
+  state.approvals = { ...state.approvals, enabled: true, gates: st.gates, byInitiative: st.byInitiative, waiting: st.waiting,
+    canApprove: st.canApprove, delegation: st.delegation, isBackup: st.isBackup, settings: st.settings };
+}
+let pollTimer = null, lastSig = '';
+async function refreshApprovals({ quiet = true } = {}) {
+  try {
+    const st = await approvalsApi.status();
+    const sig = JSON.stringify([st.byInitiative, st.waiting, st.canApprove, st.delegation]);
+    apply(st);
+    if (state.screen === 'approvals') state.approvals.queue = (await approvalsApi.queue()).items;
+    if (sig !== lastSig || !quiet) { lastSig = sig; render(); }
+  } catch (e) { if (!quiet) say(e.message); }
+}
+function startApprovals() {
+  if (pollTimer) return;
+  refreshApprovals({ quiet: false });
+  const tick = () => { if (document.visibilityState !== 'hidden') refreshApprovals(); pollTimer = setTimeout(tick, 15000); };
+  pollTimer = setTimeout(tick, 15000);
+}
+
+const TOAST = { submit: 'Submitted for approval. The initiative is read-only until the approver decides.', withdraw: 'Submission withdrawn. You can edit again.' };
+const approvalClicks = {
+  'approval-act': async el => {
+    const { id, gate, action } = el.dataset;
+    state.approvals = { ...state.approvals, busy: gate }; render();
+    try {
+      apply(await approvalsApi.act(id, gate, action, action === 'submit' ? { note: state.approvals.note || '' } : {}));
+      state.approvals = { ...state.approvals, busy: null, note: '' };
+      say(TOAST[action] || 'Done.');
+    } catch (e) { state.approvals = { ...state.approvals, busy: null }; say(e.message); }
+    render();
+  },
+  'approval-decide': async el => {
+    const { id, gate, decision } = el.dataset, comment = (state.approvals.comment || '').trim();
+    if (decision === 'return' && !comment) { say('Write what needs to change in the comment box first.'); document.getElementById('ap-comment')?.focus(); return; }
+    state.approvals = { ...state.approvals, busy: gate }; render();
+    try {
+      apply(await approvalsApi.act(id, gate, decision, { comment }));
+      state.approvals = { ...state.approvals, busy: null, comment: '' };
+      say(decision === 'approve' ? 'Approved. The next phase is open.' : 'Returned for changes, with your comment.');
+    } catch (e) { state.approvals = { ...state.approvals, busy: null }; say(e.message); }
+    render();
+  },
+  'approval-history': async el => {
+    const id = el.dataset.id;
+    if (state.approvals.historyFor === id) { state.approvals = { ...state.approvals, historyFor: null, history: null }; render(); return; }
+    try { state.approvals = { ...state.approvals, historyFor: id, history: (await approvalsApi.history(id)).items }; } catch (e) { say(e.message); }
+    render();
+  },
+  'approval-open': el => {
+    const i = state.inits.find(x => x.id === el.dataset.id);
+    if (!i) { say('That initiative is not available to your account.'); return; }
+    state.draft = null; state.activeId = i.id; state.ui = {};
+    go(el.dataset.screen);
+    setTimeout(() => document.getElementById('gate-' + ({ capability: 'define', evidence: 'learning', handoff: 'handoff' }[el.dataset.screen]))?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+  },
+  'approval-revoke': async el => {
+    try { state.admin = { ...state.admin, approvalSettings: await approvalsApi.revoke(el.dataset.id) }; say('Delegation cancelled.'); } catch (e) { say(e.message); }
+    render(); refreshApprovals();
+  }
+};
+const approvalInputs = {
+  'approval-note': el => { state.approvals.note = el.value; },
+  'approval-comment': el => { state.approvals.comment = el.value; }
+};
+const approvalSubmits = {
+  'approval-settings': async f => {
+    try {
+      state.admin = { ...state.admin, approvalSettings: await approvalsApi.saveSettings({
+        backupApprover: f.elements.backupApprover.value || null, overdueDays: Number(f.elements.overdueDays.value), escalateDays: Number(f.elements.escalateDays.value) }) };
+      say('Escalation settings saved.');
+    } catch (e) { say(e.message); }
+    render(); refreshApprovals();
+  },
+  'approval-delegate': async f => {
+    try {
+      state.admin = { ...state.admin, approvalSettings: await approvalsApi.delegate({ userId: f.elements.userId.value, from: f.elements.from.value, to: f.elements.to.value }) };
+      say('Delegation added.');
+    } catch (e) { say(e.message); }
+    render(); refreshApprovals();
+  }
+};
+async function loadApprovalQueue() {
+  try { state.approvals = { ...state.approvals, queue: (await approvalsApi.queue()).items }; } catch (e) { say(e.message); }
+  render();
+}
+async function loadApprovalSettings() {
+  try { state.admin = { ...state.admin, approvalSettings: await approvalsApi.settings() }; } catch (e) { say(e.message); }
+  render();
+}
+
+return { installApprovalGuard, blockedByApproval, refreshApprovals, startApprovals, approvalClicks, approvalInputs, approvalSubmits, loadApprovalQueue, loadApprovalSettings };
+})();
+
+// ---- js/ui/dom.js ----
+__m["js/ui/dom.js"] = (function () {
+// Small helpers for building HTML strings safely. Every value from the user or from storage goes
+// through esc() (or attr()) before it reaches the page.
+function esc(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+const attr = esc;
+const when = (cond, html, alt = '') => (cond ? (typeof html === 'function' ? html() : html) : alt);
+const each = (list, fn) => (list || []).map(fn).join('');
+const initials = t => String(t || '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+const lvlClass = l => (['Essential', 'Proficient', 'Advanced'].includes(l) ? 'lvl-' + l : 'lvl-none');
+const levelChip = (l, extra = '') => `<span class="chip ${lvlClass(l)}">${esc(extra ? extra + l : (l || 'Pending'))}</span>`;
+const plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + 's')}`;
+
+const ICONS = {
+  home: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  check: '<circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.4 2.4 4.6-4.9"/>',
+  layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
+  alert: '<path d="M10.7 4.2 2.9 17.6A1.5 1.5 0 0 0 4.2 20h15.6a1.5 1.5 0 0 0 1.3-2.4L13.3 4.2a1.5 1.5 0 0 0-2.6 0z"/><path d="M12 9.5v4"/><path d="M12 17h.01"/>',
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  back: '<path d="M19 12H5"/><path d="m11 18-6-6 6-6"/>',
+  arrow: '<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>',
+  upload: '<path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/>',
+  download: '<path d="M12 4v12"/><path d="m7 11 5 5 5-5"/><path d="M4 20h16"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+  trash: '<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>',
+  spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><path d="m6 6 2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/>',
+  doc: '<path d="M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7z"/><path d="M14 3v4h4"/><path d="M9 12h6M9 16h4"/>',
+  cube: '<path d="M12 2.8 20 7v10l-8 4.2L4 17V7z"/><path d="M4 7l8 4.2L20 7"/><path d="M12 11.2V21"/>',
+  calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17"/><path d="M8 3v4M16 3v4"/><path d="M7.5 14h2M11 14h2M14.5 14h2M7.5 17h2M11 17h2"/>',
+  reset: '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/>',
+  play: '<circle cx="12" cy="12" r="9"/><path d="m10 8.5 5.5 3.5-5.5 3.5z"/>',
+  pointer: '<path d="m5 3 14 7-6 2-2 6z"/>',
+  flask: '<path d="M9 3h6"/><path d="M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/><path d="M7 15h10"/>',
+  users: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14.4c2.2.2 3.6 1.7 4 4.1"/>',
+  quiz: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m8 9 1.5 1.5L12 8"/><path d="M14 9.5h2.5"/><path d="m8 15 1.5 1.5L12 14"/><path d="M14 15.5h2.5"/>',
+  chat: '<path d="M4 5h16v11H9l-5 4z"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  shield: '<path d="M12 3 5 6v6c0 4.2 3 7.6 7 9 4-1.4 7-4.8 7-9V6z"/><path d="m9 12 2 2 4-4"/>',
+  briefcase: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V4h6v3"/><path d="M3 12h18"/>',
+  chevron: '<path d="m6 9 6 6 6-6"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>'
+};
+function icon(name, size = 16, color = 'currentColor') {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+}
+
+return { esc, attr, when, each, initials, lvlClass, levelChip, plural, icon };
+})();
+
+// ---- js/ui/views/approvals.js ----
+__m["js/ui/views/approvals.js"] = (function () {
+// Approval gates in the interface: the panel at each gate, the approvers' queue, the approval
+// settings in the admin panel, and short status labels for lists.
+const { esc, icon, each, when } = __m["js/ui/dom.js"];
+const { gates } = __m["js/engine/initiative.js"];
+const READY = { define: g => g.capability, learning: g => g.assessConfirmed, handoff: g => g.handoff };
+const NEXT = { define: ['learning', 'Continue to Learning Modes'], learning: ['upload', 'Continue to Upload Activities'], handoff: null };
+const fmt = d => (d ? new Date(d).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
+const day = d => (d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '');
+const AS = { admin: '', delegate: ' (delegated approver)', backup: ' (backup approver, after escalation)' };
+
+const gateState = (s, id, key) => ((s.approvals.byInitiative || {})[id] || {})[key] || { status: 'none' };
+
+function dueChip(st) {
+  if (st.escalated) return '<span class="chip warn">Escalated to the backup approver</span>';
+  if (st.overdue) return '<span class="chip warn">Overdue</span>';
+  return `<span class="chip soft">Due ${esc(fmt(st.dueAt))}</span>`;
+}
+
+// Whether the signed-in user may decide this pending submission.
+function canDecide(s, st) {
+  const me = s.auth.user, a = s.approvals;
+  if (!me || !a.canApprove || st.status !== 'pending' || st.submittedBy === me.id) return false;
+  return me.role === 'admin' || !!a.delegation || (a.isBackup && !!st.escalated);
+}
+
+function gatePanel(s, init, key) {
+  const a = s.approvals;
+  if (!a.enabled || !init || !init.created) return '';
+  const gate = (a.gates || []).find(g => g.key === key);
+  if (!gate) return '';
+  const st = gateState(s, init.id, key), me = s.auth.user;
+  const order = (a.gates || []).map(g => g.key);
+  const earlier = order.slice(0, order.indexOf(key)).filter(k => gateState(s, init.id, k).status !== 'approved');
+  const ready = READY[key] ? READY[key](gates(init)) : false;
+  const busy = a.busy === key;
+  const head = (tone, title) => `<div class="row between" style="gap:10px"><div class="row" style="gap:10px">${icon('shield', 18, tone)}<h3 class="h3" style="font-size:16px">${title}</h3></div>
+    <button class="link small" data-act="approval-history" data-id="${esc(init.id)}">${a.historyFor === init.id ? 'Hide history' : 'History'}</button></div>`;
+  let body;
+  if (st.status === 'approved') {
+    const next = NEXT[key];
+    body = `${head('#8BD46A', `${esc(gate.label)} gate approved`)}
+      <p class="small">Approved by <b>${esc(st.decidedByName)}</b>${AS[st.decidedAs] || ''} on ${esc(fmt(st.decidedAt))}.${st.comment ? ` “${esc(st.comment)}”` : ''}</p>
+      ${next ? `<div><button class="btn small" data-act="go" data-screen="${next[0]}">${esc(next[1])} ${icon('arrow', 14)}</button></div>` : '<p class="small">The Design Document can now be downloaded and sent to the vendor.</p>'}`;
+  } else if (st.status === 'pending') {
+    const decide = canDecide(s, st), mine = me && st.submittedBy === me.id;
+    body = `${head('#66BEFF', `${esc(gate.label)} gate: waiting for approval`)}
+      <div class="row" style="gap:8px;flex-wrap:wrap">${dueChip(st)}</div>
+      <p class="small">Submitted by <b>${esc(st.submittedByName)}</b> on ${esc(fmt(st.submittedAt))}.${st.note ? ` Note: “${esc(st.note)}”` : ''} The initiative is read-only until the approver decides.</p>
+      <p class="small">The approver checks: ${esc(gate.checks)}.</p>
+      ${decide ? `<div class="field"><label for="ap-comment">Comment ${'<span class="tiny">(required to return it)</span>'}</label>
+          <textarea class="textarea" id="ap-comment" rows="2" maxlength="2000" data-inp="approval-comment" placeholder="What is good, or what needs to change">${esc(a.comment || '')}</textarea></div>
+        <div class="row" style="gap:10px;flex-wrap:wrap">
+          <button class="btn small" data-act="approval-decide" data-id="${esc(init.id)}" data-gate="${key}" data-decision="approve" ${busy ? 'disabled' : ''}>${icon('check', 14)} Approve</button>
+          <button class="btn small ghost" data-act="approval-decide" data-id="${esc(init.id)}" data-gate="${key}" data-decision="return" ${busy ? 'disabled' : ''}>Return for changes</button>
+          ${a.delegation && me.role !== 'admin' ? `<span class="tiny">You are approving on the admin's behalf until ${esc(day(a.delegation.to))}.</span>` : ''}
+        </div>`
+      : mine ? '<p class="tiny">You cannot approve your own submission. Another approver will decide.</p>' : ''}
+      ${when(mine || (me && me.role === 'admin'), `<div><button class="btn small ghost" data-act="approval-act" data-id="${esc(init.id)}" data-gate="${key}" data-action="withdraw" ${busy ? 'disabled' : ''}>Withdraw submission</button></div>`)}`;
+  } else {
+    const returned = st.status === 'returned', changed = st.status === 'changed';
+    const blocked = earlier.length ? `The ${esc((a.gates.find(g => g.key === earlier[0]) || {}).label)} gate must be approved first.` : (!ready ? esc(gate.readyText) : '');
+    body = `${head(returned || changed ? '#F5A3F5' : '#66BEFF', `${esc(gate.label)} gate: ${returned ? 'returned for changes' : changed ? 'changed after approval' : 'approval needed'}`)}
+      ${returned ? `<div class="notice warn">${icon('alert', 16, '#F5A3F5')}<span><b>${esc(st.decidedByName)}</b> returned it on ${esc(fmt(st.decidedAt))}: “${esc(st.comment || '')}” Make the changes, then submit again.</span></div>` : ''}
+      ${changed ? `<div class="notice warn">${icon('alert', 16, '#F5A3F5')}<span>This gate was approved by ${esc(st.decidedByName)} on ${esc(day(st.decidedAt))}, but something it covers changed on ${esc(day(st.changedAt))}. Submit it again; later steps wait until it is re-approved.</span></div>` : ''}
+      <p class="small">Before the next phase opens, an approver checks: ${esc(gate.checks)}. Overdue after ${a.settings.overdueDays} working day${a.settings.overdueDays === 1 ? '' : 's'}; escalated to the backup approver after ${a.settings.escalateDays} more.</p>
+      ${blocked ? `<p class="small" style="color:var(--quantum-pale)">${blocked}</p>` : ''}
+      <div class="field"><label for="ap-note">Note for the approver <span class="tiny">(optional)</span></label>
+        <textarea class="textarea" id="ap-note" rows="2" maxlength="1000" data-inp="approval-note" placeholder="Anything the approver should know">${esc(a.note || '')}</textarea></div>
+      <div><button class="btn small" data-act="approval-act" data-id="${esc(init.id)}" data-gate="${key}" data-action="submit" ${blocked || busy ? 'disabled' : ''}>${icon('shield', 14)} Submit for approval</button></div>`;
+  }
+  const hist = a.historyFor === init.id && Array.isArray(a.history) ? `<div class="table-wrap"><table class="data"><thead><tr><th>Gate</th><th>Outcome</th><th>Submitted</th><th>Decided</th><th>Comment</th></tr></thead><tbody>
+    ${each(a.history, h => `<tr><td class="small">${esc((a.gates.find(g => g.key === h.gate) || {}).label || h.gate)}</td>
+      <td class="small">${esc({ pending: 'Waiting', approved: 'Approved', changed: 'Approved, then changed', returned: 'Returned', withdrawn: 'Withdrawn' }[h.status] || h.status)}</td>
+      <td class="small">${esc(h.submittedByName)}<br><span class="tiny">${esc(fmt(h.submittedAt))}</span></td>
+      <td class="small">${h.decidedAt ? `${esc(h.decidedByName || '')}${AS[h.decidedAs] || ''}<br><span class="tiny">${esc(fmt(h.decidedAt))}</span>` : '—'}</td>
+      <td class="tiny" style="max-width:280px">${esc(h.comment || h.note || '')}</td></tr>`)}</tbody></table></div>` : '';
+  return `<div class="card gate-panel gate-${st.status}" id="gate-${key}">${body}${hist}</div>`;
+}
+
+// Short label for lists: the furthest gate's state.
+function approvalLabel(s, id) {
+  if (!s.approvals.enabled) return '';
+  const order = (s.approvals.gates || []).map(g => g.key);
+  for (const k of order.slice().reverse()) {
+    const st = gateState(s, id, k), label = (s.approvals.gates.find(g => g.key === k) || {}).label;
+    if (st.status === 'pending') return `${label}: waiting for approval${st.escalated ? ' (escalated)' : st.overdue ? ' (overdue)' : ''}`;
+    if (st.status === 'returned') return `${label}: returned for changes`;
+    if (st.status === 'changed') return `${label}: needs re-approval`;
+    if (st.status === 'approved') return `${label} gate approved`;
+  }
+  return '';
+}
+
+function approvalsQueueView(s) {
+  const a = s.approvals;
+  if (!a.queue) return '<div class="empty"><span class="spinner"></span><span class="small">Loading approvals…</span></div>';
+  const mine = a.queue.filter(x => x.canDecide), other = a.queue.filter(x => !x.canDecide);
+  const row = x => `<tr>
+    <td><b style="font-weight:500">${esc(x.initiativeName)}</b><br><span class="tiny">${esc(x.gateLabel)} gate</span></td>
+    <td class="small">${esc(x.submittedByName)}<br><span class="tiny">${esc(fmt(x.submittedAt))}</span></td>
+    <td>${dueChip(x)}</td>
+    <td class="tiny" style="max-width:260px">${esc(x.note || '')}</td>
+    <td class="num"><button class="btn small ${x.canDecide ? '' : 'ghost'}" data-act="approval-open" data-id="${esc(x.initiativeId)}" data-screen="${esc(x.screen)}">${x.canDecide ? 'Review' : 'Open'}</button></td></tr>`;
+  const table = list => `<div class="table-wrap"><table class="data" style="min-width:760px"><thead><tr><th>Initiative and gate</th><th>Submitted</th><th>Timing</th><th>Note</th><th class="num">Action</th></tr></thead><tbody>${each(list, row)}</tbody></table></div>`;
+  return `<section class="stack" style="gap:18px">
+    <div class="stack" style="gap:6px"><h2 style="font-size:22px">Approvals</h2>
+      <p class="lead">Gate submissions waiting for a decision, oldest first. Open one to review the initiative, then approve it or return it with a comment.</p>
+      ${when(a.delegation && s.auth.user.role !== 'admin', () => `<p class="small">You can approve on the admin's behalf from ${esc(day(a.delegation.from))} to ${esc(day(a.delegation.to))}.</p>`)}
+      ${when(a.isBackup, '<p class="small">You are the backup approver: you can decide submissions once they escalate.</p>')}</div>
+    <div class="card" style="padding:8px 24px 14px">${mine.length ? table(mine) : '<div class="empty"><b>Nothing waiting for you</b><p class="small">New submissions appear here.</p></div>'}</div>
+    ${when(other.length, () => `<h3 class="h3">Waiting for someone else</h3><p class="small">Your own submissions, or ones you can decide only after they escalate.</p><div class="card" style="padding:8px 24px 14px">${table(other)}</div>`)}
+  </section>`;
+}
+
+function approvalSettingsView(s) {
+  const st = s.admin.approvalSettings, users = s.admin.users || [];
+  if (!st) return '<div class="card"><div class="empty"><span class="spinner"></span></div></div>';
+  const members = users.filter(u => u.role === 'member' && u.status === 'active');
+  const active = users.filter(u => u.status === 'active');
+  const STATE = { active: '<span class="chip info">Active now</span>', scheduled: '<span class="chip soft">Scheduled</span>', ended: '<span class="chip soft">Ended</span>', revoked: '<span class="chip soft">Cancelled</span>' };
+  return `<div class="stack" style="gap:16px">
+    <form class="card" data-submit="approval-settings" novalidate>
+      <h3 class="h3" style="font-size:17px">Escalation</h3>
+      <p class="small">Working days are Monday to Friday (${esc(st.timezone)} time). Admins can always approve; nobody can approve their own submission.</p>
+      <div class="grid2">
+        <div class="field"><label for="as-backup">Backup approver</label><select class="select" id="as-backup" name="backupApprover">
+          <option value="">No backup approver</option>${each(active, u => `<option value="${esc(u.id)}" ${st.backupApprover === u.id ? 'selected' : ''}>${esc(u.displayName)} (${esc(u.id)})</option>`)}</select>
+          <span class="tiny">Decides submissions that have escalated. Usually a second admin or a senior team member.</span></div>
+        <div class="field"><label for="as-overdue">Overdue after (working days)</label><input class="input" id="as-overdue" name="overdueDays" type="number" min="1" max="20" value="${esc(st.overdueDays)}"></div>
+        <div class="field"><label for="as-esc">Escalate after a further (working days)</label><input class="input" id="as-esc" name="escalateDays" type="number" min="1" max="20" value="${esc(st.escalateDays)}"></div>
+      </div>
+      <div><button class="btn small" type="submit">Save escalation settings</button></div>
+    </form>
+    <form class="card" data-submit="approval-delegate" novalidate>
+      <h3 class="h3" style="font-size:17px">Delegate approval while you are away</h3>
+      <p class="small">The team member can approve gate submissions between these dates (not their own). Every decision is recorded as made by them as delegated approver.</p>
+      <div class="grid2">
+        <div class="field"><label for="dg-user">Team member</label><select class="select" id="dg-user" name="userId">${members.length ? each(members, u => `<option value="${esc(u.id)}">${esc(u.displayName)} (${esc(u.id)})</option>`) : '<option value="">No active team members</option>'}</select></div>
+        <div class="field"><label for="dg-from">From</label><input class="input" id="dg-from" name="from" type="date" required></div>
+        <div class="field"><label for="dg-to">To (inclusive)</label><input class="input" id="dg-to" name="to" type="date" required></div>
+      </div>
+      <div><button class="btn small" type="submit" ${members.length ? '' : 'disabled'}>Add delegation</button></div>
+      ${st.delegations.length ? `<div class="table-wrap"><table class="data"><thead><tr><th>Team member</th><th>From</th><th>To</th><th>State</th><th class="num">Action</th></tr></thead><tbody>
+        ${each(st.delegations, d => `<tr><td class="small">${esc(d.userName)} <span class="tiny">${esc(d.userId)}</span></td><td class="small">${esc(day(d.from))}</td><td class="small">${esc(day(d.to))}</td><td>${STATE[d.state] || ''}</td>
+          <td class="num">${d.state === 'active' || d.state === 'scheduled' ? `<button class="btn small ghost" type="button" data-act="approval-revoke" data-id="${d.id}">Cancel</button>` : ''}</td></tr>`)}</tbody></table></div>` : ''}
+    </form>
+  </div>`;
+}
+
+// Gate approvals for the Design Document's sign-off section, or null without approvals.
+function docApprovals(s, id) {
+  if (!s.approvals.enabled) return null;
+  const AS2 = { delegate: ' (delegated approver)', backup: ' (backup approver)' };
+  return (s.approvals.gates || []).map(g => {
+    const st = gateState(s, id, g.key);
+    return { gate: g.label, status: st.status, statusText: { none: 'Not submitted', pending: 'Waiting for approval', returned: 'Returned for changes', changed: 'Needs re-approval' }[st.status] || st.status,
+      submittedBy: st.submittedByName, submittedAt: day(st.submittedAt), decidedBy: st.decidedByName, decidedAt: day(st.decidedAt), as: AS2[st.decidedAs] || '', comment: st.comment };
+  });
+}
+
+return { gateState, canDecide, gatePanel, approvalLabel, approvalsQueueView, approvalSettingsView, docApprovals };
+})();
+
 // ---- js/engine/suggest.js ----
 __m["js/engine/suggest.js"] = (function () {
 // Built-in suggestions, all rule-based (no external services):
@@ -3522,59 +3970,6 @@ function readinessCheck(doc, init, now = Date.now()) {
 const _modeRules = MODE_RULES;
 
 return { suggestMapping, pathInsights, readinessCheck, _modeRules };
-})();
-
-// ---- js/ui/dom.js ----
-__m["js/ui/dom.js"] = (function () {
-// Small helpers for building HTML strings safely. Every value from the user or from storage goes
-// through esc() (or attr()) before it reaches the page.
-function esc(v) {
-  return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
-const attr = esc;
-const when = (cond, html, alt = '') => (cond ? (typeof html === 'function' ? html() : html) : alt);
-const each = (list, fn) => (list || []).map(fn).join('');
-const initials = t => String(t || '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
-const lvlClass = l => (['Essential', 'Proficient', 'Advanced'].includes(l) ? 'lvl-' + l : 'lvl-none');
-const levelChip = (l, extra = '') => `<span class="chip ${lvlClass(l)}">${esc(extra ? extra + l : (l || 'Pending'))}</span>`;
-const plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + 's')}`;
-
-const ICONS = {
-  home: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/>',
-  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-  check: '<circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.4 2.4 4.6-4.9"/>',
-  layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
-  alert: '<path d="M10.7 4.2 2.9 17.6A1.5 1.5 0 0 0 4.2 20h15.6a1.5 1.5 0 0 0 1.3-2.4L13.3 4.2a1.5 1.5 0 0 0-2.6 0z"/><path d="M12 9.5v4"/><path d="M12 17h.01"/>',
-  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
-  back: '<path d="M19 12H5"/><path d="m11 18-6-6 6-6"/>',
-  arrow: '<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>',
-  upload: '<path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/>',
-  download: '<path d="M12 4v12"/><path d="m7 11 5 5 5-5"/><path d="M4 20h16"/>',
-  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
-  trash: '<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>',
-  spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><path d="m6 6 2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/>',
-  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/>',
-  doc: '<path d="M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7z"/><path d="M14 3v4h4"/><path d="M9 12h6M9 16h4"/>',
-  cube: '<path d="M12 2.8 20 7v10l-8 4.2L4 17V7z"/><path d="M4 7l8 4.2L20 7"/><path d="M12 11.2V21"/>',
-  calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17"/><path d="M8 3v4M16 3v4"/><path d="M7.5 14h2M11 14h2M14.5 14h2M7.5 17h2M11 17h2"/>',
-  reset: '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/>',
-  play: '<circle cx="12" cy="12" r="9"/><path d="m10 8.5 5.5 3.5-5.5 3.5z"/>',
-  pointer: '<path d="m5 3 14 7-6 2-2 6z"/>',
-  flask: '<path d="M9 3h6"/><path d="M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/><path d="M7 15h10"/>',
-  users: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14.4c2.2.2 3.6 1.7 4 4.1"/>',
-  quiz: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m8 9 1.5 1.5L12 8"/><path d="M14 9.5h2.5"/><path d="m8 15 1.5 1.5L12 14"/><path d="M14 15.5h2.5"/>',
-  chat: '<path d="M4 5h16v11H9l-5 4z"/>',
-  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
-  shield: '<path d="M12 3 5 6v6c0 4.2 3 7.6 7 9 4-1.4 7-4.8 7-9V6z"/><path d="m9 12 2 2 4-4"/>',
-  briefcase: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V4h6v3"/><path d="M3 12h18"/>',
-  chevron: '<path d="m6 9 6 6 6-6"/>',
-  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>'
-};
-function icon(name, size = 16, color = 'currentColor') {
-  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
-}
-
-return { esc, attr, when, each, initials, lvlClass, levelChip, plural, icon };
 })();
 
 // ---- js/engine/rafiq.js ----
@@ -4053,7 +4448,11 @@ function documentHtml(d, init) {
   ${sec('A4', 'Measurement hand-off', 'The readiness evidence feeds the Effectiveness Tracking Plan in the Measure phase.',
     `<div class="facts" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:0">${fact('Tracking owner', d.measure.owner)}${fact('Baseline captured by', d.measure.baseline)}${fact('First readiness review', d.measure.review)}</div>`, 'avoid')}
 
-  ${sec('A5', 'Approval and sign-off', '', `<div class="sign">${each(['Prepared by', 'Reviewed by', 'Approved by', 'Vendor acknowledgement'], k => `<div><b style="font-size:8.5pt">${k}</b><span class="k">Name and role</span><span></span><span class="k">Signature</span><span></span><span class="k">Date</span><span></span></div>`)}</div>`, 'avoid')}
+  ${d.approvals ? sec('A5', 'Approval and sign-off', 'Gate approvals recorded in the CDP Learning Accelerator.', `<table><thead><tr><th>Gate</th><th>Submitted by</th><th>Decision</th><th>Comment</th></tr></thead><tbody>
+      ${each(d.approvals, x => `<tr><td><b>${esc(x.gate)}</b></td><td>${esc(x.submittedBy || '—')}<br><span class="muted">${esc(x.submittedAt || '')}</span></td>
+        <td>${x.status === 'approved' ? `${pill('Approved', 'ok')}<br><span class="muted">${esc(x.decidedBy)}${esc(x.as)}, ${esc(x.decidedAt)}</span>` : pill(x.statusText, 'wait')}</td><td>${esc(x.comment || '')}</td></tr>`)}</tbody></table>
+      <div class="sign" style="margin-top:4mm"><div><b style="font-size:8.5pt">Vendor acknowledgement</b><span class="k">Name and role</span><span></span><span class="k">Signature</span><span></span><span class="k">Date</span><span></span></div></div>`, 'avoid')
+    : sec('A5', 'Approval and sign-off', '', `<div class="sign">${each(['Prepared by', 'Reviewed by', 'Approved by', 'Vendor acknowledgement'], k => `<div><b style="font-size:8.5pt">${k}</b><span class="k">Name and role</span><span></span><span class="k">Signature</span><span></span><span class="k">Date</span><span></span></div>`)}</div>`, 'avoid')}
 
   <div class="foot"><span>Common Digital Platforms · ${esc(d.platform)} Design Document · ${esc(d.ref)}</span><span>Version ${esc(d.version)}</span></div>
 </div>`;
@@ -4370,6 +4769,8 @@ const { buildDocument } = __m["js/engine/document.js"];
 const { currentEmail, mailtoUrl, shortEmailBody } = __m["js/engine/email.js"];
 const { readSpreadsheet, downloadTemplate, saveFile } = __m["js/services/files.js"];
 const { forgetBrowserCopies } = __m["js/services/storage.js"];
+const { blockedByApproval } = __m["js/ui/approvalActions.js"];
+const { gateState, docApprovals } = __m["js/ui/views/approvals.js"];
 const { suggestMapping } = __m["js/engine/suggest.js"];
 const { documentFile } = __m["js/ui/views/document.js"];
 const { rafiqClicks, rafiqInputs } = __m["js/ui/rafiqActions.js"];
@@ -4380,14 +4781,22 @@ const PHASE_SCREENS = {
   assess: ['assess', 'evidence']
 };
 const SCREEN_GATE = { needs: 'needs', personas: 'personas', proficiency: 'proficiency', capability: 'capability', learning: 'learning', assess: 'assess', evidence: 'assessConfirmed', upload: 'upload', classify: 'classified', map: 'mapped', paths: 'reviewed', handoff: 'handoff' };
-const inFlow = screen => !['dash', 'ongoing', 'done', 'repo', 'admin', 'password'].includes(screen);
+const inFlow = screen => !['dash', 'ongoing', 'done', 'repo', 'admin', 'password', 'approvals'].includes(screen);
 
 // Changing anything a path depends on clears that persona's review (or everyone's).
 const unreview = (init, persona) => ({ ...init, reviewed: persona ? { ...init.reviewed, [persona]: false } : {}, pathsConfirmed: false });
 
+// With approvals on, a "confirm" button stops at its gate instead of moving on.
+function atGate(nextScreen, gate, message) {
+  if (!blockedByApproval(active(), nextScreen)) return false;
+  say(message); render();
+  setTimeout(() => document.getElementById('gate-' + gate)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+  return true;
+}
+
 function guardedGo(screen) {
   const init = active();
-  if (inFlow(screen) && (!init || !canOpen(init, screen))) { say('Finish the earlier steps first.'); return; }
+  if (inFlow(screen) && (!init || !canOpen(init, screen))) { say(blockedByApproval(init, screen) || 'Finish the earlier steps first.'); return; }
   go(screen);
 }
 
@@ -4510,12 +4919,16 @@ const clicks = {
   },
   'confirm-capability': () => {
     if (!gates(active()).proficiency) return;
-    if (!active().capConfirmed) { update(i => ({ ...i, capConfirmed: true })); say('Capability Architecture confirmed. Define is complete and Design is open.'); }
+    if (!active().capConfirmed) update(i => ({ ...i, capConfirmed: true }));
+    if (atGate('learning', 'define', 'Capability Architecture confirmed. Submit the Define gate for approval below.')) return;
+    say('Capability Architecture confirmed. Define is complete and Design is open.');
     go('learning');
   },
   'confirm-assess': () => {
     if (!gates(active()).assess) return;
-    if (!active().assessConfirmed) { update(i => ({ ...i, assessConfirmed: true })); say('Assessment modes confirmed. Back to Design to create the learning paths.'); }
+    if (!active().assessConfirmed) update(i => ({ ...i, assessConfirmed: true }));
+    if (atGate('upload', 'learning', 'Assessment modes confirmed. Submit the Learning and assessment gate for approval below.')) return;
+    say('Assessment modes confirmed. Back to Design to create the learning paths.');
     go('upload');
   },
 
@@ -4547,7 +4960,10 @@ const clicks = {
 
   'download-doc': async () => {
     const i = active();
-    const r = await saveFile(`${i.needs.name || 'Initiative'} Design Document.html`, documentFile(buildDocument(i), i));
+    if (state.approvals.enabled && gateState(state, i.id, 'handoff').status !== 'approved') { say('The Design Document can be downloaded once the Hand-off gate is approved.'); return; }
+    const doc = buildDocument(i);
+    doc.approvals = docApprovals(state, i.id);
+    const r = await saveFile(`${i.needs.name || 'Initiative'} Design Document.html`, documentFile(doc, i));
     say(r === 'saved' ? 'Design Document saved. Open the file to print it or save it as PDF.' : (r === 'declined' ? 'Download cancelled.' : 'Downloads are not available in this view.'));
   },
   'email-reset': () => update(i => ({ ...i, handoff: { ...i.handoff, subject: null, body: null } })),
@@ -4750,13 +5166,18 @@ const BOOT = typeof performance !== 'undefined' ? performance.now() : 0;
 const TITLES = {
   dash: 'Home', ongoing: 'Ongoing Initiatives', done: 'Completed Initiatives', repo: 'Persona Profile',
   needs: 'Business Needs', personas: 'Persona Selection', proficiency: 'Proficiency Level', capability: 'Capability Architecture',
-  pathedit: 'Edit Learning Path', admin: 'Admin panel', password: 'Change password',
+  pathedit: 'Edit Learning Path', admin: 'Admin panel', password: 'Change password', approvals: 'Approvals',
   learning: 'Learning Modes', assess: 'Assessment Modes', evidence: 'Readiness Evidence',
   upload: 'Upload Activities', classify: 'Content Type and Proficiency', map: 'Map Personas to Activities', paths: 'Learning Paths',
   handoff: 'Design Document Hand-off'
 };
 
-const navItems = s => (s.auth && s.auth.user && s.auth.user.role === 'admin' ? [...NAV, { id: 'admin', label: 'Admin panel', icon: 'shield' }] : NAV);
+const navItems = s => [
+  ...NAV,
+  ...(s.approvals && s.approvals.canApprove ? [{ id: 'approvals', label: 'Approvals', icon: 'check', badge: s.approvals.waiting }] : []),
+  ...(s.auth && s.auth.user && s.auth.user.role === 'admin' ? [{ id: 'admin', label: 'Admin panel', icon: 'shield' }] : [])
+];
+const badge = n => (n ? `<span class="nav-badge" aria-label="${n} waiting">${n}</span>` : '');
 
 function sidebar(s) {
   return `<aside class="side" aria-label="Main navigation">
@@ -4764,7 +5185,7 @@ function sidebar(s) {
       <button class="brand-name" data-act="go" data-screen="dash" title="Go to Home"><b>CDP</b> Learning Accelerator<svg class="brand-mark" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="#66BEFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-2px;margin-left:8px;--bm-t:${-Math.round(performance.now() - BOOT)}ms" aria-hidden="true"><g class="bm-nudge"><path class="bm-line" d="M3 17.5 8.5 11l4 3.2L21 4.5"></path><path class="bm-head" d="M15.5 4.5H21v5.5"></path></g></svg></button>
       <p class="tagline">The learning design tool that turns every CDP initiative into a ready, capable workforce</p>
     </div>
-    <nav class="nav">${each(navItems(s), n => `<button data-act="go" data-screen="${n.id}" ${s.screen === n.id ? 'aria-current="page"' : ''}>${icon(n.icon, 18)}<span>${n.label}</span></button>`)}</nav>
+    <nav class="nav">${each(navItems(s), n => `<button data-act="go" data-screen="${n.id}" ${s.screen === n.id ? 'aria-current="page"' : ''}>${icon(n.icon, 18)}<span>${n.label}</span>${badge(n.badge)}</button>`)}</nav>
     ${when(s.saveError, `<p class="storage-note"><span style="color:var(--quantum-pale)">${esc(s.saveError)}</span></p>`)}
   </aside>`;
 }
@@ -4775,7 +5196,7 @@ function mobileNav(s) {
 
 function topbar(s, init) {
   const flow = FLOW.some(f => f.screen === s.screen) || s.screen === 'pathedit';
-  const crumb = flow && init ? `${esc(init.needs.name || 'New initiative')} · ${esc(phaseOf(s.screen === 'pathedit' ? 'paths' : s.screen))} · ${esc(TITLES[s.screen] || '')}` : (s.screen === 'dash' ? 'CDP Learning Accelerator · Home' : ['admin', 'password'].includes(s.screen) ? 'Account' : 'Initiatives');
+  const crumb = flow && init ? `${esc(init.needs.name || 'New initiative')} · ${esc(phaseOf(s.screen === 'pathedit' ? 'paths' : s.screen))} · ${esc(TITLES[s.screen] || '')}` : (s.screen === 'dash' ? 'CDP Learning Accelerator · Home' : ['admin', 'password'].includes(s.screen) ? 'Account' : s.screen === 'approvals' ? 'Approvals' : 'Initiatives');
   return `<header class="topbar">
     <div class="topbar-left">
       ${when(s.screen !== 'dash', `<button class="btn ghost small" data-act="back" aria-label="Back to the previous page">${icon('back', 15)}<span>Back</span></button>`)}
@@ -4849,6 +5270,7 @@ return { TITLES, sidebar, mobileNav, topbar, phaseStepper, stepBar, flowHeader }
 __m["js/ui/views/home.js"] = (function () {
 // Home dashboard and the Ongoing / Completed initiative lists.
 const { esc, icon, each, when, plural } = __m["js/ui/dom.js"];
+const { approvalLabel } = __m["js/ui/views/approvals.js"];
 const { summary } = __m["js/engine/initiative.js"];
 const { phaseStepper } = __m["js/ui/views/shell.js"];
 const { formatDate } = __m["js/engine/paths.js"];
@@ -5004,7 +5426,7 @@ function listView(s) {
         <tbody>${each(list, i => {
           const sm = summary(i), asking = s.ui.confirmDelete === i.id;
           return `<tr class="${asking ? 'hl' : ''}">
-            <td><button class="link" style="color:#fff;font-size:13.5px" data-act="open" data-id="${esc(i.id)}">${esc(i.needs.name || 'Untitled initiative')}</button><br><span class="tiny">New platform${i.id === s.activeId ? ' · Current initiative' : ''}</span></td>
+            <td><button class="link" style="color:#fff;font-size:13.5px" data-act="open" data-id="${esc(i.id)}">${esc(i.needs.name || 'Untitled initiative')}</button><br><span class="tiny">New platform${i.id === s.activeId ? ' · Current initiative' : ''}</span>${approvalLabel(s, i.id) ? `<br><span class="tiny" style="color:var(--blue-pale)">${esc(approvalLabel(s, i.id))}</span>` : ''}</td>
             <td><span class="row" style="gap:8px;flex-wrap:nowrap"><span style="width:9px;height:9px;border-radius:50%;background:${dot(sm)};flex:none"></span>${esc(sm.stage)} · ${esc(sm.atRisk ? 'Overdue' : sm.status)}</span></td>
             <td class="tabular">${esc(i.started || '—')}</td>
             <td class="tabular" style="${sm.atRisk ? 'color:#F19BF1' : ''}">${esc(i.due || '—')}</td>
@@ -5799,12 +6221,14 @@ const { buildDocument } = __m["js/engine/document.js"];
 const { currentEmail, mailtoUrl, shortEmailBody } = __m["js/engine/email.js"];
 const { flowHeader } = __m["js/ui/views/shell.js"];
 const { documentHtml, DOC_CSS } = __m["js/ui/views/document.js"];
+const { docApprovals } = __m["js/ui/views/approvals.js"];
 // "Complete before sending" (deviation decisions and measurement hand-off) is hidden for now; set true to bring it back.
 const SHOW_COMPLETION = false;
 
 function handoffView(s, init) {
   const g = gates(init);
   const doc = buildDocument(init);
+  doc.approvals = docApprovals(s, init.id);
   const mail = currentEmail(init);
   const to = init.handoff.vendorEmail || '';
   return `${flowHeader(init, 'handoff')}
@@ -5969,62 +6393,11 @@ function playHeroIntro(root, elapsed) {
 return { HERO_INTRO_MS, playHeroIntro };
 })();
 
-// ---- js/services/session.js ----
-__m["js/services/session.js"] = (function () {
-// Sign-in and the admin panel's calls to the web server. Sign-in exists only when the server has a
-// database (Render, or the organisation's own servers); a downloaded copy or the claude.ai artifact
-// has no server and runs without it.
-
-function fail(code, message) { return Object.assign(new Error(message || 'Something went wrong. Please try again.'), { code }); }
-
-async function api(method, url, body) {
-  let res;
-  try {
-    res = await fetch(url, {
-      method, cache: 'no-store', credentials: 'same-origin',
-      headers: method === 'GET' ? {} : { 'content-type': 'application/json', 'x-cdp-request': '1' },
-      body: body === undefined ? undefined : JSON.stringify(body)
-    });
-  } catch (e) { throw fail('offline', 'Could not reach the server. Check your connection and try again.'); }
-  const data = await res.json().catch(() => ({}));
-  if (res.ok) return data;
-  if (res.status === 401 && data.error === 'signed_out' && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('cdp:signed-out'));
-  throw Object.assign(fail(data.error || 'unavailable', data.message), { status: res.status, data });
-}
-
-// Returns { mode: 'none' } when this copy has no sign-in, { mode: 'signed-out', adminReady } or
-// { mode: 'signed-in', user, rafeeqUsedToday }.
-async function checkSession() {
-  if (typeof fetch !== 'function' || typeof location === 'undefined' || !/^https?:$/.test(location.protocol)) return { mode: 'none' };
-  let st;
-  try { const r = await fetch('/api/storage', { cache: 'no-store' }); st = r.ok ? await r.json() : null; } catch (e) { st = null; }
-  if (!st || !st.signIn) return { mode: 'none' };
-  const r = await fetch('/api/auth/me', { cache: 'no-store', credentials: 'same-origin' });
-  const d = await r.json().catch(() => ({}));
-  if (r.ok) return { mode: 'signed-in', user: d.user, rafeeqUsedToday: d.rafeeqUsedToday };
-  return { mode: 'signed-out', adminReady: !!d.adminReady };
-}
-
-const signIn = (username, password) => api('POST', '/api/auth/login', { username, password });
-const signOut = () => api('POST', '/api/auth/logout', {});
-const changePassword = (current, next) => api('POST', '/api/auth/password', { current, next });
-
-const admin = {
-  users: () => api('GET', '/api/admin/users'),
-  audit: (limit = 150) => api('GET', '/api/admin/audit?limit=' + limit),
-  create: body => api('POST', '/api/admin/users', body),
-  update: (id, body) => api('PATCH', '/api/admin/users/' + encodeURIComponent(id), body),
-  resetPassword: id => api('POST', '/api/admin/users/' + encodeURIComponent(id) + '/reset-password', {}),
-  signOutUser: id => api('POST', '/api/admin/users/' + encodeURIComponent(id) + '/sign-out', {})
-};
-
-return { api, checkSession, signIn, signOut, changePassword, admin };
-})();
-
 // ---- js/ui/views/admin.js ----
 __m["js/ui/views/admin.js"] = (function () {
 // Admin panel: accounts, what each account may do, and the activity log.
 const { esc, icon, each, when, plural } = __m["js/ui/dom.js"];
+const { approvalSettingsView } = __m["js/ui/views/approvals.js"];
 const PERM_LABELS = [
   ['create', 'Create initiatives'],
   ['edit', 'Edit initiatives'],
@@ -6035,7 +6408,11 @@ const ACTIONS = {
   'login': 'Signed in', 'logout': 'Signed out', 'login.failed': 'Failed sign-in', 'login.lockout': 'Locked out after wrong passwords',
   'login.locked': 'Sign-in while locked', 'password.changed': 'Changed own password', 'user.created': 'Created account',
   'user.updated': 'Changed account', 'user.password_reset': 'Issued temporary password', 'user.signed_out': 'Signed account out everywhere',
-  'accounts.seeded': 'Starting accounts created', 'admin.initial_password_set': 'Admin first password set'
+  'accounts.seeded': 'Starting accounts created', 'admin.initial_password_set': 'Admin first password set',
+  'approval.submitted': 'Submitted a gate for approval', 'approval.approved': 'Approved a gate', 'approval.returned': 'Returned a gate for changes',
+  'approval.withdrawn': 'Withdrew a submission', 'approval.invalidated': 'Approved content changed (needs re-approval)', 'approval.overdue': 'Approval overdue',
+  'approval.escalated': 'Approval escalated to the backup approver', 'approval.delegated': 'Delegated approval', 'approval.delegation_revoked': 'Cancelled a delegation',
+  'approval.settings_changed': 'Changed escalation settings'
 };
 const when2 = d => (d ? new Date(d).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
 
@@ -6109,6 +6486,7 @@ function adminView(s) {
     </div>
     <div class="tabs" role="tablist" aria-label="Admin panel">
       <button class="tab" role="tab" aria-selected="${tab === 'accounts'}" data-act="admin-tab" data-tab="accounts">Accounts <span class="chip soft" style="padding:1px 8px">${a.users.length}</span></button>
+      <button class="tab" role="tab" aria-selected="${tab === 'approvals'}" data-act="admin-tab" data-tab="approvals">Approvals</button>
       <button class="tab" role="tab" aria-selected="${tab === 'audit'}" data-act="admin-tab" data-tab="audit">Activity log</button>
     </div>
     ${when(a.temp, () => `<div class="notice ok temp-pass" role="status">${icon('lock', 18, '#8BD46A')}<div class="stack" style="gap:6px;flex:1">
@@ -6116,7 +6494,7 @@ function adminView(s) {
       <code class="pass">${esc(a.temp.password)}</code>
       <span class="small">Give it to them in person or by phone. It is shown only once and must be changed at first sign-in.</span></div>
       <div class="stack" style="gap:6px"><button class="btn small" data-act="admin-copy-temp">${icon('copy', 14)} Copy</button><button class="btn small ghost" data-act="admin-hide-temp">Done</button></div></div>`)}
-    ${tab === 'accounts' ? `
+    ${tab === 'approvals' ? approvalSettingsView(s) : tab === 'accounts' ? `
       ${when(a.creating, () => accountForm(s, null))}
       ${when(editing, () => accountForm(s, editing))}
       <div class="card" style="padding:8px 24px 14px"><div class="table-wrap"><table class="data" style="min-width:900px">
@@ -6145,6 +6523,8 @@ function adminView(s) {
 function detailText(e) {
   const d = e.detail || {};
   if (e.action === 'login.failed') return { wrong_password: 'Wrong password', unknown_user: `Unknown username "${d.username || ''}"`, not_set_up: 'Account not set up', disabled: 'Account disabled', expired: 'Access ended' }[d.reason] || '';
+  if (e.action.startsWith('approval.') && d.gate) return `${{ define: 'Define', learning: 'Learning and assessment', handoff: 'Hand-off' }[d.gate] || d.gate} gate${d.as && d.as !== 'admin' ? ` (as ${d.as} approver)` : ''}`;
+  if (e.action === 'approval.delegated') return `from ${d.from} to ${d.to}`;
   if (e.action === 'user.created') return `${d.username} as ${d.role === 'admin' ? 'admin' : 'team member'}`;
   if (e.action === 'user.updated') return Object.entries(d).map(([k, v]) => `${{ display_name: 'name', rafeeq_daily_limit: 'Rafeeq limit', expires_at: 'access ends' }[k] || k}: ${v === null ? 'none' : typeof v === 'object' ? Object.entries(v).filter(([, on]) => !on).map(([p]) => 'no ' + p).join(', ') || 'all allowed' : v}`).join('; ');
   return '';
@@ -6159,6 +6539,7 @@ __m["js/ui/authActions.js"] = (function () {
 const { state, render, go, say } = __m["js/ui/store.js"];
 const { signIn, signOut, changePassword, admin } = __m["js/services/session.js"];
 const { PERM_LABELS } = __m["js/ui/views/admin.js"];
+const { loadApprovalSettings } = __m["js/ui/approvalActions.js"];
 let onSignedIn = () => {};
 function setSignedInHandler(fn) { onSignedIn = fn; }
 
@@ -6237,7 +6618,7 @@ const authClicks = {
     try { await signOut(); } catch (e) { /* signed out locally anyway */ }
     window.location.reload();
   },
-  'admin-tab': el => { setAdmin({ tab: el.dataset.tab }); if (el.dataset.tab === 'audit') loadAdmin('audit'); },
+  'admin-tab': el => { setAdmin({ tab: el.dataset.tab }); if (el.dataset.tab === 'audit') loadAdmin('audit'); if (el.dataset.tab === 'approvals') loadApprovalSettings(); },
   'admin-new': () => setAdmin({ creating: true, editId: null, form: null, formError: null }),
   'admin-edit': el => { setAdmin({ editId: el.dataset.id, creating: false, form: null, formError: null }); window.scrollTo?.(0, 0); },
   'admin-close': () => setAdmin({ editId: null, creating: false, form: null, formError: null }),
@@ -6292,6 +6673,8 @@ const { checkSession } = __m["js/services/session.js"];
 const { loginView, passwordView } = __m["js/ui/views/auth.js"];
 const { adminView } = __m["js/ui/views/admin.js"];
 const { submits, authClicks, authChanges, setSignedInHandler, loadAdmin } = __m["js/ui/authActions.js"];
+const { gatePanel, approvalsQueueView, gateState } = __m["js/ui/views/approvals.js"];
+const { approvalClicks, approvalInputs, approvalSubmits, installApprovalGuard, startApprovals, loadApprovalQueue } = __m["js/ui/approvalActions.js"];
 const VIEWS = {
   dash: homeView, ongoing: listView, done: listView, repo: repoView,
   needs: needsView, personas: personasView, proficiency: proficiencyView, capability: capabilityView,
@@ -6302,8 +6685,21 @@ const VIEWS = {
     if (!s.admin.users && !s.admin.loading) { state.admin.loading = true; loadAdmin('users').finally(() => { state.admin.loading = false; }); }
     return adminView(s);
   },
-  password: s => (s.auth.user ? passwordView(s, { required: false }) : homeView(s, active()))
+  password: s => (s.auth.user ? passwordView(s, { required: false }) : homeView(s, active())),
+  approvals: s => {
+    if (!s.approvals.canApprove) return homeView(s, active());
+    if (!s.approvals.queue && !s.approvals.queueLoading) { state.approvals.queueLoading = true; loadApprovalQueue().finally(() => { state.approvals.queueLoading = false; }); }
+    return approvalsQueueView(s);
+  }
 };
+// Each gate's panel sits on the screen where that gate is submitted.
+const withGate = (fn, key, top) => (s, init) => (top ? gatePanel(s, init, key) + fn(s, init) : fn(s, init) + gatePanel(s, init, key));
+VIEWS.capability = withGate(capabilityView, 'define');
+VIEWS.evidence = withGate(evidenceView, 'learning');
+VIEWS.handoff = withGate(handoffView, 'handoff', true);
+Object.assign(clicks, approvalClicks);
+Object.assign(inputs, approvalInputs);
+Object.assign(submits, approvalSubmits);
 Object.assign(clicks, authClicks);
 Object.assign(changes, authChanges);
 const FLOW_SCREENS = ['needs', 'personas', 'proficiency', 'capability', 'learning', 'assess', 'evidence', 'upload', 'classify', 'map', 'paths', 'pathedit', 'handoff'];
@@ -6366,6 +6762,16 @@ function applyPermissions(el) {
   if (!state.auth.user) return;
   const drop = sel => el.querySelectorAll(sel).forEach(x => x.remove());
   if (!allowed('create')) drop('[data-act="start-new"]');
+  // Nothing goes to the vendor before the Hand-off gate is approved.
+  const init = active();
+  if (state.approvals.enabled && state.screen === 'handoff' && init && gateState(state, init.id, 'handoff').status !== 'approved') {
+    el.querySelectorAll('[data-act="download-doc"], [data-act="mail-opened"], [data-act="copy-email"]').forEach(x => {
+      const note = document.createElement('span');
+      note.className = 'small locked-note';
+      note.textContent = x.dataset.act === 'download-doc' ? 'Download opens once the Hand-off gate is approved.' : (x.dataset.act === 'mail-opened' ? 'Sending opens once the Hand-off gate is approved.' : '');
+      x.replaceWith(note);
+    });
+  }
   if (!allowed('delete')) drop('[data-key="confirmDelete"]:not([data-val=""]), [data-act="delete-init"], [data-act="show-deleted"], [data-act="restore-init"]');
 }
 
@@ -6443,6 +6849,7 @@ function startApp() {
   started = true;
   // Rafeeq appears only where a model can be reached (not in a downloaded copy) and the account may use it.
   rafiqAvailable().then(on => { if (on && allowed('rafeeq')) { state.rafiq = { ...state.rafiq, on: true }; render(); } });
+  if (state.auth.mode === 'signed-in' && state.features.approvals) { installApprovalGuard(); startApprovals(); }
   createRepository().then(boot).catch(() => { state.ready = true; render(); });
 }
 setSignedInHandler(user => {
@@ -6454,6 +6861,7 @@ setSignedInHandler(user => {
 });
 render();
 checkSession().then(sess => {
+  state.features = sess.features || {};
   if (sess.mode === 'none') { state.auth = { mode: 'none' }; startApp(); return; }
   if (sess.mode === 'signed-out') { state.auth = { mode: 'signed-out', adminReady: sess.adminReady }; render(); return; }
   state.auth = { mode: 'signed-in', user: sess.user, rafeeqUsedToday: sess.rafeeqUsedToday };

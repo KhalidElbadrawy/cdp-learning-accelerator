@@ -45,6 +45,33 @@ ones. Without it, each browser keeps its own (and inside claude.ai, the artifact
 - Database tests: `TEST_DATABASE_URL=postgres://... npm test` (use a disposable database).
 
 
+## Feature switches
+`features.json` switches the three governance features on or off (pushing a change to `main`
+redeploys in about a minute). An environment variable overrides each one: `FEATURE_SIGN_IN`,
+`FEATURE_APPROVALS`, `FEATURE_CONTENT_EDITOR` = `on` | `off`.
+
+| Switch | What it controls | Needs |
+|---|---|---|
+| `signIn` | Accounts, sign-in and the admin panel | a database |
+| `approvals` | Approval gates and escalation | `signIn` |
+| `contentEditor` | The framework content editor | `signIn` |
+
+With `signIn` off, initiatives are still shared through the database but anyone with the link can
+use the tool, and approvals and the content editor are off too.
+
+## Approval gates and escalation
+With `approvals` on (`server/approvals.mjs`), three gates must be approved before the next phase opens:
+**Define** (submitted from Capability Architecture), **Learning and assessment** (from Readiness
+Evidence) and **Hand-off** (from Design Document Hand-off; the Design Document cannot be downloaded or
+sent before it is approved). Gates are listed in `GATES` and can be changed there.
+- Submitting locks the initiative until the approver decides or the submitter withdraws.
+- Approvers approve, or return with a comment. Nobody approves their own submission.
+- Changing anything an approved gate covers marks it "changed"; it must be approved again.
+- Overdue after 1 working day (Monday to Friday), escalated to the backup approver after 1 more
+  (Admin panel → Approvals; `APPROVAL_TZ` sets the time zone, default UTC).
+- The admin can delegate approval to a team member between two dates.
+- Approvals appear in the Design Document's sign-off section and in the activity log.
+
 ## Sign-in, accounts and the admin panel
 With a database connected, everyone signs in (`server/auth.mjs`). First start creates:
 - **AD-001** `admin`: the admin (Team lead). Its first password is `ADMIN_INITIAL_PASSWORD` and must be

@@ -71,7 +71,7 @@ test('web server: /api/initiatives end to end, with write protection', { skip },
   try {
     await new Promise((res, rej) => { srv.stdout.on('data', d => /port/.test(d) && res()); srv.on('exit', c => rej(new Error('server exited ' + c))); setTimeout(() => rej(new Error('server did not start')), 10000); });
     const base = `http://127.0.0.1:${port}`;
-    assert.deepEqual(await (await fetch(base + '/api/storage')).json(), { shared: true, signIn: true });
+    assert.deepEqual(await (await fetch(base + '/api/storage')).json(), { shared: true, signIn: true, approvals: false, contentEditor: false });
     assert.equal((await fetch(base + '/api/initiatives')).status, 401);
     // Sign in as the admin and replace the first password.
     const H = { 'content-type': 'application/json', 'x-cdp-request': '1' };

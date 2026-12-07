@@ -2,6 +2,7 @@
 import { state, render, go, say } from './store.js';
 import { signIn, signOut, changePassword, admin } from '../services/session.js';
 import { PERM_LABELS } from './views/admin.js';
+import { loadApprovalSettings } from './approvalActions.js';
 
 let onSignedIn = () => {};
 export function setSignedInHandler(fn) { onSignedIn = fn; }
@@ -81,7 +82,7 @@ export const authClicks = {
     try { await signOut(); } catch (e) { /* signed out locally anyway */ }
     window.location.reload();
   },
-  'admin-tab': el => { setAdmin({ tab: el.dataset.tab }); if (el.dataset.tab === 'audit') loadAdmin('audit'); },
+  'admin-tab': el => { setAdmin({ tab: el.dataset.tab }); if (el.dataset.tab === 'audit') loadAdmin('audit'); if (el.dataset.tab === 'approvals') loadApprovalSettings(); },
   'admin-new': () => setAdmin({ creating: true, editId: null, form: null, formError: null }),
   'admin-edit': el => { setAdmin({ editId: el.dataset.id, creating: false, form: null, formError: null }); window.scrollTo?.(0, 0); },
   'admin-close': () => setAdmin({ editId: null, creating: false, form: null, formError: null }),

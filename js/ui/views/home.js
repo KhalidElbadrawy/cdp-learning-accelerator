@@ -1,5 +1,6 @@
 // Home dashboard and the Ongoing / Completed initiative lists.
 import { esc, icon, each, when, plural } from '../dom.js';
+import { approvalLabel } from './approvals.js';
 import { summary } from '../../engine/initiative.js';
 import { phaseStepper } from './shell.js';
 import { formatDate } from '../../engine/paths.js';
@@ -156,7 +157,7 @@ export function listView(s) {
         <tbody>${each(list, i => {
           const sm = summary(i), asking = s.ui.confirmDelete === i.id;
           return `<tr class="${asking ? 'hl' : ''}">
-            <td><button class="link" style="color:#fff;font-size:13.5px" data-act="open" data-id="${esc(i.id)}">${esc(i.needs.name || 'Untitled initiative')}</button><br><span class="tiny">New platform${i.id === s.activeId ? ' · Current initiative' : ''}</span></td>
+            <td><button class="link" style="color:#fff;font-size:13.5px" data-act="open" data-id="${esc(i.id)}">${esc(i.needs.name || 'Untitled initiative')}</button><br><span class="tiny">New platform${i.id === s.activeId ? ' · Current initiative' : ''}</span>${approvalLabel(s, i.id) ? `<br><span class="tiny" style="color:var(--blue-pale)">${esc(approvalLabel(s, i.id))}</span>` : ''}</td>
             <td><span class="row" style="gap:8px;flex-wrap:nowrap"><span style="width:9px;height:9px;border-radius:50%;background:${dot(sm)};flex:none"></span>${esc(sm.stage)} · ${esc(sm.atRisk ? 'Overdue' : sm.status)}</span></td>
             <td class="tabular">${esc(i.started || '—')}</td>
             <td class="tabular" style="${sm.atRisk ? 'color:#F19BF1' : ''}">${esc(i.due || '—')}</td>

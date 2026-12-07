@@ -13,6 +13,8 @@ import { buildDocument } from '../engine/document.js';
 import { currentEmail, mailtoUrl, shortEmailBody } from '../engine/email.js';
 import { readSpreadsheet, downloadTemplate, saveFile } from '../services/files.js';
 import { forgetBrowserCopies } from '../services/storage.js';
+import { blockedByApproval } from './approvalActions.js';
+import { gateState, docApprovals } from './views/approvals.js';
 import { suggestMapping } from '../engine/suggest.js';
 import { documentFile } from './views/document.js';
 import { rafiqClicks, rafiqInputs } from './rafiqActions.js';
@@ -24,14 +26,22 @@ const PHASE_SCREENS = {
   assess: ['assess', 'evidence']
 };
 const SCREEN_GATE = { needs: 'needs', personas: 'personas', proficiency: 'proficiency', capability: 'capability', learning: 'learning', assess: 'assess', evidence: 'assessConfirmed', upload: 'upload', classify: 'classified', map: 'mapped', paths: 'reviewed', handoff: 'handoff' };
-const inFlow = screen => !['dash', 'ongoing', 'done', 'repo', 'admin', 'password'].includes(screen);
+const inFlow = screen => !['dash', 'ongoing', 'done', 'repo', 'admin', 'password', 'approvals'].includes(screen);
 
 // Changing anything a path depends on clears that persona's review (or everyone's).
 const unreview = (init, persona) => ({ ...init, reviewed: persona ? { ...init.reviewed, [persona]: false } : {}, pathsConfirmed: false });
 
+// With approvals on, a "confirm" button stops at its gate instead of moving on.
+function atGate(nextScreen, gate, message) {
+  if (!blockedByApproval(active(), nextScreen)) return false;
+  say(message); render();
+  setTimeout(() => document.getElementById('gate-' + gate)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+  return true;
+}
+
 function guardedGo(screen) {
   const init = active();
-  if (inFlow(screen) && (!init || !canOpen(init, screen))) { say('Finish the earlier steps first.'); return; }
+  if (inFlow(screen) && (!init || !canOpen(init, screen))) { say(blockedByApproval(init, screen) || 'Finish the earlier steps first.'); return; }
   go(screen);
 }
 
@@ -154,12 +164,16 @@ export const clicks = {
   },
   'confirm-capability': () => {
     if (!gates(active()).proficiency) return;
-    if (!active().capConfirmed) { update(i => ({ ...i, capConfirmed: true })); say('Capability Architecture confirmed. Define is complete and Design is open.'); }
+    if (!active().capConfirmed) update(i => ({ ...i, capConfirmed: true }));
+    if (atGate('learning', 'define', 'Capability Architecture confirmed. Submit the Define gate for approval below.')) return;
+    say('Capability Architecture confirmed. Define is complete and Design is open.');
     go('learning');
   },
   'confirm-assess': () => {
     if (!gates(active()).assess) return;
-    if (!active().assessConfirmed) { update(i => ({ ...i, assessConfirmed: true })); say('Assessment modes confirmed. Back to Design to create the learning paths.'); }
+    if (!active().assessConfirmed) update(i => ({ ...i, assessConfirmed: true }));
+    if (atGate('upload', 'learning', 'Assessment modes confirmed. Submit the Learning and assessment gate for approval below.')) return;
+    say('Assessment modes confirmed. Back to Design to create the learning paths.');
     go('upload');
   },
 
@@ -191,7 +205,10 @@ export const clicks = {
 
   'download-doc': async () => {
     const i = active();
-    const r = await saveFile(`${i.needs.name || 'Initiative'} Design Document.html`, documentFile(buildDocument(i), i));
+    if (state.approvals.enabled && gateState(state, i.id, 'handoff').status !== 'approved') { say('The Design Document can be downloaded once the Hand-off gate is approved.'); return; }
+    const doc = buildDocument(i);
+    doc.approvals = docApprovals(state, i.id);
+    const r = await saveFile(`${i.needs.name || 'Initiative'} Design Document.html`, documentFile(doc, i));
     say(r === 'saved' ? 'Design Document saved. Open the file to print it or save it as PDF.' : (r === 'declined' ? 'Download cancelled.' : 'Downloads are not available in this view.'));
   },
   'email-reset': () => update(i => ({ ...i, handoff: { ...i.handoff, subject: null, body: null } })),

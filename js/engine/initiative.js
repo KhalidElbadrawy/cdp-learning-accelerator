@@ -100,8 +100,14 @@ export const FLOW = [
   { screen: 'handoff', phase: 'design', label: 'Design Document Hand-off', opens: 'reviewed' }
 ];
 
+// An extra rule the app can add on top of the gates: approval gates, when sign-in is on.
+// guard = { allows(init, screen) -> boolean, stop(init) -> screen to stay on, or null }
+let openGuard = null;
+export function setOpenGuard(guard) { openGuard = guard; }
+
 export function canOpen(init, screen) {
   const step = FLOW.find(f => f.screen === screen);
+  if (openGuard && step && !openGuard.allows(init, screen)) return false;
   if (!step || !step.opens) return true;
   return !!gates(init)[step.opens];
 }
@@ -110,8 +116,11 @@ export function canOpen(init, screen) {
 export function nextScreen(init) {
   const g = gates(init);
   const order = [['needs', 'needs'], ['personas', 'personas'], ['proficiency', 'proficiency'], ['capability', 'capability'], ['learning', 'learning'], ['assess', 'assess'], ['evidence', 'assessConfirmed'], ['upload', 'upload'], ['classify', 'classified'], ['map', 'mapped'], ['paths', 'reviewed'], ['handoff', 'handoff']];
-  for (const [screen, gate] of order) if (!g[gate]) return screen;
-  return 'handoff';
+  let next = 'handoff';
+  for (const [screen, gate] of order) if (!g[gate]) { next = screen; break; }
+  // Waiting at an approval gate: stay on the screen where it is submitted.
+  if (openGuard && !openGuard.allows(init, next)) return openGuard.stop(init) || next;
+  return next;
 }
 
 const COUNTED = ['needs', 'personas', 'proficiency', 'capability', 'learning', 'assess', 'assessConfirmed', 'upload', 'classified', 'mapped', 'generated', 'reviewed', 'handoff'];

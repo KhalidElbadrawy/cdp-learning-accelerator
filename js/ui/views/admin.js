@@ -1,5 +1,6 @@
 // Admin panel: accounts, what each account may do, and the activity log.
 import { esc, icon, each, when, plural } from '../dom.js';
+import { approvalSettingsView } from './approvals.js';
 
 export const PERM_LABELS = [
   ['create', 'Create initiatives'],
@@ -11,7 +12,11 @@ const ACTIONS = {
   'login': 'Signed in', 'logout': 'Signed out', 'login.failed': 'Failed sign-in', 'login.lockout': 'Locked out after wrong passwords',
   'login.locked': 'Sign-in while locked', 'password.changed': 'Changed own password', 'user.created': 'Created account',
   'user.updated': 'Changed account', 'user.password_reset': 'Issued temporary password', 'user.signed_out': 'Signed account out everywhere',
-  'accounts.seeded': 'Starting accounts created', 'admin.initial_password_set': 'Admin first password set'
+  'accounts.seeded': 'Starting accounts created', 'admin.initial_password_set': 'Admin first password set',
+  'approval.submitted': 'Submitted a gate for approval', 'approval.approved': 'Approved a gate', 'approval.returned': 'Returned a gate for changes',
+  'approval.withdrawn': 'Withdrew a submission', 'approval.invalidated': 'Approved content changed (needs re-approval)', 'approval.overdue': 'Approval overdue',
+  'approval.escalated': 'Approval escalated to the backup approver', 'approval.delegated': 'Delegated approval', 'approval.delegation_revoked': 'Cancelled a delegation',
+  'approval.settings_changed': 'Changed escalation settings'
 };
 const when2 = d => (d ? new Date(d).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
 
@@ -85,6 +90,7 @@ export function adminView(s) {
     </div>
     <div class="tabs" role="tablist" aria-label="Admin panel">
       <button class="tab" role="tab" aria-selected="${tab === 'accounts'}" data-act="admin-tab" data-tab="accounts">Accounts <span class="chip soft" style="padding:1px 8px">${a.users.length}</span></button>
+      <button class="tab" role="tab" aria-selected="${tab === 'approvals'}" data-act="admin-tab" data-tab="approvals">Approvals</button>
       <button class="tab" role="tab" aria-selected="${tab === 'audit'}" data-act="admin-tab" data-tab="audit">Activity log</button>
     </div>
     ${when(a.temp, () => `<div class="notice ok temp-pass" role="status">${icon('lock', 18, '#8BD46A')}<div class="stack" style="gap:6px;flex:1">
@@ -92,7 +98,7 @@ export function adminView(s) {
       <code class="pass">${esc(a.temp.password)}</code>
       <span class="small">Give it to them in person or by phone. It is shown only once and must be changed at first sign-in.</span></div>
       <div class="stack" style="gap:6px"><button class="btn small" data-act="admin-copy-temp">${icon('copy', 14)} Copy</button><button class="btn small ghost" data-act="admin-hide-temp">Done</button></div></div>`)}
-    ${tab === 'accounts' ? `
+    ${tab === 'approvals' ? approvalSettingsView(s) : tab === 'accounts' ? `
       ${when(a.creating, () => accountForm(s, null))}
       ${when(editing, () => accountForm(s, editing))}
       <div class="card" style="padding:8px 24px 14px"><div class="table-wrap"><table class="data" style="min-width:900px">
@@ -121,6 +127,8 @@ export function adminView(s) {
 function detailText(e) {
   const d = e.detail || {};
   if (e.action === 'login.failed') return { wrong_password: 'Wrong password', unknown_user: `Unknown username "${d.username || ''}"`, not_set_up: 'Account not set up', disabled: 'Account disabled', expired: 'Access ended' }[d.reason] || '';
+  if (e.action.startsWith('approval.') && d.gate) return `${{ define: 'Define', learning: 'Learning and assessment', handoff: 'Hand-off' }[d.gate] || d.gate} gate${d.as && d.as !== 'admin' ? ` (as ${d.as} approver)` : ''}`;
+  if (e.action === 'approval.delegated') return `from ${d.from} to ${d.to}`;
   if (e.action === 'user.created') return `${d.username} as ${d.role === 'admin' ? 'admin' : 'team member'}`;
   if (e.action === 'user.updated') return Object.entries(d).map(([k, v]) => `${{ display_name: 'name', rafeeq_daily_limit: 'Rafeeq limit', expires_at: 'access ends' }[k] || k}: ${v === null ? 'none' : typeof v === 'object' ? Object.entries(v).filter(([, on]) => !on).map(([p]) => 'no ' + p).join(', ') || 'all allowed' : v}`).join('; ');
   return '';

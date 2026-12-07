@@ -26,10 +26,11 @@ export async function checkSession() {
   let st;
   try { const r = await fetch('/api/storage', { cache: 'no-store' }); st = r.ok ? await r.json() : null; } catch (e) { st = null; }
   if (!st || !st.signIn) return { mode: 'none' };
+  const features = { approvals: !!st.approvals, contentEditor: !!st.contentEditor };
   const r = await fetch('/api/auth/me', { cache: 'no-store', credentials: 'same-origin' });
   const d = await r.json().catch(() => ({}));
-  if (r.ok) return { mode: 'signed-in', user: d.user, rafeeqUsedToday: d.rafeeqUsedToday };
-  return { mode: 'signed-out', adminReady: !!d.adminReady };
+  if (r.ok) return { mode: 'signed-in', user: d.user, rafeeqUsedToday: d.rafeeqUsedToday, features };
+  return { mode: 'signed-out', adminReady: !!d.adminReady, features };
 }
 
 export const signIn = (username, password) => api('POST', '/api/auth/login', { username, password });

@@ -19,6 +19,8 @@ import { checkSession } from './services/session.js';
 import { loginView, passwordView } from './ui/views/auth.js';
 import { adminView } from './ui/views/admin.js';
 import { submits, authClicks, authChanges, setSignedInHandler, loadAdmin } from './ui/authActions.js';
+import { gatePanel, approvalsQueueView, gateState } from './ui/views/approvals.js';
+import { approvalClicks, approvalInputs, approvalSubmits, installApprovalGuard, startApprovals, loadApprovalQueue } from './ui/approvalActions.js';
 
 const VIEWS = {
   dash: homeView, ongoing: listView, done: listView, repo: repoView,
@@ -30,8 +32,21 @@ const VIEWS = {
     if (!s.admin.users && !s.admin.loading) { state.admin.loading = true; loadAdmin('users').finally(() => { state.admin.loading = false; }); }
     return adminView(s);
   },
-  password: s => (s.auth.user ? passwordView(s, { required: false }) : homeView(s, active()))
+  password: s => (s.auth.user ? passwordView(s, { required: false }) : homeView(s, active())),
+  approvals: s => {
+    if (!s.approvals.canApprove) return homeView(s, active());
+    if (!s.approvals.queue && !s.approvals.queueLoading) { state.approvals.queueLoading = true; loadApprovalQueue().finally(() => { state.approvals.queueLoading = false; }); }
+    return approvalsQueueView(s);
+  }
 };
+// Each gate's panel sits on the screen where that gate is submitted.
+const withGate = (fn, key, top) => (s, init) => (top ? gatePanel(s, init, key) + fn(s, init) : fn(s, init) + gatePanel(s, init, key));
+VIEWS.capability = withGate(capabilityView, 'define');
+VIEWS.evidence = withGate(evidenceView, 'learning');
+VIEWS.handoff = withGate(handoffView, 'handoff', true);
+Object.assign(clicks, approvalClicks);
+Object.assign(inputs, approvalInputs);
+Object.assign(submits, approvalSubmits);
 Object.assign(clicks, authClicks);
 Object.assign(changes, authChanges);
 const FLOW_SCREENS = ['needs', 'personas', 'proficiency', 'capability', 'learning', 'assess', 'evidence', 'upload', 'classify', 'map', 'paths', 'pathedit', 'handoff'];
@@ -94,6 +109,16 @@ function applyPermissions(el) {
   if (!state.auth.user) return;
   const drop = sel => el.querySelectorAll(sel).forEach(x => x.remove());
   if (!allowed('create')) drop('[data-act="start-new"]');
+  // Nothing goes to the vendor before the Hand-off gate is approved.
+  const init = active();
+  if (state.approvals.enabled && state.screen === 'handoff' && init && gateState(state, init.id, 'handoff').status !== 'approved') {
+    el.querySelectorAll('[data-act="download-doc"], [data-act="mail-opened"], [data-act="copy-email"]').forEach(x => {
+      const note = document.createElement('span');
+      note.className = 'small locked-note';
+      note.textContent = x.dataset.act === 'download-doc' ? 'Download opens once the Hand-off gate is approved.' : (x.dataset.act === 'mail-opened' ? 'Sending opens once the Hand-off gate is approved.' : '');
+      x.replaceWith(note);
+    });
+  }
   if (!allowed('delete')) drop('[data-key="confirmDelete"]:not([data-val=""]), [data-act="delete-init"], [data-act="show-deleted"], [data-act="restore-init"]');
 }
 
@@ -171,6 +196,7 @@ function startApp() {
   started = true;
   // Rafeeq appears only where a model can be reached (not in a downloaded copy) and the account may use it.
   rafiqAvailable().then(on => { if (on && allowed('rafeeq')) { state.rafiq = { ...state.rafiq, on: true }; render(); } });
+  if (state.auth.mode === 'signed-in' && state.features.approvals) { installApprovalGuard(); startApprovals(); }
   createRepository().then(boot).catch(() => { state.ready = true; render(); });
 }
 setSignedInHandler(user => {
@@ -182,6 +208,7 @@ setSignedInHandler(user => {
 });
 render();
 checkSession().then(sess => {
+  state.features = sess.features || {};
   if (sess.mode === 'none') { state.auth = { mode: 'none' }; startApp(); return; }
   if (sess.mode === 'signed-out') { state.auth = { mode: 'signed-out', adminReady: sess.adminReady }; render(); return; }
   state.auth = { mode: 'signed-in', user: sess.user, rafeeqUsedToday: sess.rafeeqUsedToday };

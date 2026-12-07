@@ -13,6 +13,10 @@ export const state = {
   browserOnly: [], deleted: null,
   // Sign-in (only when the server has it): mode 'none' | 'checking' | 'signed-out' | 'signed-in'.
   auth: { mode: 'checking' }, admin: {},
+  // Feature switches reported by the server (features.json).
+  features: {},
+  // Approval gates (only with sign-in): each initiative's gate states, what waits for this user.
+  approvals: { enabled: false, gates: [], byInitiative: {}, waiting: 0, canApprove: false, settings: { overdueDays: 1, escalateDays: 1 } },
   // Rafeeq (AI assistant): on only when Claude is reachable here; results and chat are never saved.
   rafiq: { on: false, results: {}, chat: [], open: false, busy: false, draft: '', partial: '', chatError: null }
 };
@@ -56,10 +60,17 @@ export function allowed(perm) {
   return !u || u.role === 'admin' || !!(u.permissions && u.permissions[perm]);
 }
 
+// The gate of this initiative that is waiting for approval, if any.
+export function pendingGate(id) {
+  const st = (state.approvals.byInitiative || {})[id] || {};
+  return Object.keys(st).find(k => st[k].status === 'pending') || null;
+}
+
 export function update(fn, { silent = false } = {}) {
   const cur = active();
   if (!cur) return;
   if (cur.created && !allowed('edit')) { say('Your account can view initiatives but not change them. Ask the admin.'); return; }
+  if (cur.created && pendingGate(cur.id)) { say('This initiative is waiting for approval, so it is read-only until the approver decides or the submission is withdrawn.'); return; }
   const next = { ...fn(cur), updatedAt: new Date().toISOString() };
   if (state.draft && state.draft.id === next.id && !next.created) state.draft = next;
   else {

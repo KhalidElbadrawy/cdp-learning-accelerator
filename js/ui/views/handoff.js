@@ -5,6 +5,7 @@ import { buildDocument } from '../../engine/document.js';
 import { currentEmail, mailtoUrl, shortEmailBody } from '../../engine/email.js';
 import { flowHeader } from './shell.js';
 import { documentHtml, DOC_CSS } from './document.js';
+import { docApprovals } from './approvals.js';
 
 // "Complete before sending" (deviation decisions and measurement hand-off) is hidden for now; set true to bring it back.
 const SHOW_COMPLETION = false;
@@ -12,6 +13,7 @@ const SHOW_COMPLETION = false;
 export function handoffView(s, init) {
   const g = gates(init);
   const doc = buildDocument(init);
+  doc.approvals = docApprovals(s, init.id);
   const mail = currentEmail(init);
   const to = init.handoff.vendorEmail || '';
   return `${flowHeader(init, 'handoff')}

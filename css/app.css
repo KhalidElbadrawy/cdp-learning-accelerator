@@ -491,3 +491,10 @@ main.enter .hero-text > * { animation: none; }
 .perm-check { display: flex; align-items: center; gap: 10px; font-size: 13px; }
 .temp-pass { align-items: center; flex-wrap: wrap; }
 .temp-pass code.pass { font: 600 18px/1.3 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .04em; color: #fff; background: rgba(0,0,0,.3); padding: 8px 12px; border-radius: 8px; align-self: flex-start; user-select: all; }
+
+/* ---- approval gates ---- */
+.gate-panel { gap: 12px; border-color: rgba(0,149,255,.45); }
+.gate-panel.gate-approved { border-color: rgba(78,167,46,.55); background: rgba(78,167,46,.06); }
+.gate-panel.gate-returned, .gate-panel.gate-changed { border-color: rgba(233,67,233,.5); }
+.nav-badge { margin-left: auto; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px; background: var(--quantum, #E943E9); color: #fff; font-size: 11.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
+.locked-note { align-self: center; color: var(--quantum-pale); }

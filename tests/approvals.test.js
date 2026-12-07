@@ -1,0 +1,178 @@
+// Approval gates and escalation, end to end through the web server. Runs only when TEST_DATABASE_URL
+// points at a disposable database (all its tables are dropped); skipped otherwise.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import pg from 'pg';
+import { addWorkingDays, fingerprint } from '../server/approvals.mjs';
+import { newInitiative } from '../js/engine/initiative.js';
+import { newRow, baselineAnswers } from '../js/engine/proficiency.js';
+
+const URL_ = process.env.TEST_DATABASE_URL;
+const skip = !URL_ && 'set TEST_DATABASE_URL to run the approval tests';
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const H = { 'content-type': 'application/json', 'x-cdp-request': '1' };
+let srv, base, raw, admin, m1, m2, version = 0;
+
+async function call(method, url, { cookie, body } = {}) {
+  const r = await fetch(base + url, { method, headers: { ...(method === 'GET' ? {} : H), ...(cookie ? { cookie } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  return { status: r.status, data: await r.json().catch(() => ({})) };
+}
+async function signIn(username, password, next) {
+  const r = await fetch(base + '/api/auth/login', { method: 'POST', headers: H, body: JSON.stringify({ username, password }) });
+  const cookie = r.headers.get('set-cookie').split(';')[0];
+  if (next) await call('POST', '/api/auth/password', { cookie, body: { current: password, next } });
+  return cookie;
+}
+async function member(id, username) {
+  const t = (await call('POST', `/api/admin/users/${id}/reset-password`, { cookie: admin })).data.temporaryPassword;
+  return signIn(username, t, `my own pass phrase ${id}`);
+}
+// An initiative whose Define phase is complete (Capability Architecture confirmed).
+function ready() {
+  const i = newInitiative('ap1');
+  i.created = true;
+  i.needs = { name: 'Approval Hub', outcome: 'Faster publishing', processes: 'Publishing', goLive: '2027-03-01' };
+  i.rows = [newRow('End users', baselineAnswers('Essential'))];
+  i.capConfirmed = true;
+  return i;
+}
+async function save(cookie, data) {
+  const r = await call('PUT', '/api/initiatives/' + data.id, { cookie, body: { data, baseVersion: version || null } });
+  if (r.status === 200) version = r.data.version;
+  return r;
+}
+const gate = (st, g) => (st.byInitiative.ap1 || {})[g] || { status: 'none' };
+
+before(async () => {
+  if (skip) return;
+  raw = new pg.Client({ connectionString: URL_ }); await raw.connect();
+  await raw.query('DROP TABLE IF EXISTS initiatives, initiative_history, sessions, rafeeq_usage, audit_log, approval_requests, approval_delegations, app_settings, users CASCADE');
+  const port = 41000 + Math.floor(Math.random() * 400);
+  srv = spawn(process.execPath, ['server.mjs'], { cwd: ROOT, env: { PATH: process.env.PATH, PORT: String(port), DATABASE_URL: URL_, RAFEEQ_PROVIDER: 'off', ADMIN_INITIAL_PASSWORD: 'Lead first pass 2026', LOGIN_LIMIT: '1000', FEATURE_APPROVALS: 'on' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  await new Promise((res, rej) => { srv.stdout.on('data', d => /port/.test(d) && res()); srv.on('exit', c => rej(new Error('server exited ' + c))); setTimeout(() => rej(new Error('server did not start')), 10000); });
+  base = `http://127.0.0.1:${port}`;
+  admin = await signIn('admin', 'Lead first pass 2026', 'team lead pass phrase 9');
+  m1 = await member('TM-001', 'member1');
+  m2 = await member('TM-002', 'member2');
+});
+after(async () => { if (srv) srv.kill(); if (raw) await raw.end(); });
+
+test('working days skip weekends; fingerprints follow only what a gate covers', () => {
+  const fri = new Date('2026-12-04T10:00:00Z'), thu = new Date('2026-12-03T10:00:00Z');
+  assert.equal(addWorkingDays(thu, 1).toISOString(), '2026-12-04T10:00:00.000Z');
+  assert.equal(addWorkingDays(fri, 1).toISOString(), '2026-12-07T10:00:00.000Z');
+  assert.equal(addWorkingDays(fri, 2).toISOString(), '2026-12-08T10:00:00.000Z');
+  const a = ready(), b = { ...ready(), modes: { 'End users': ['Coaching'] } };
+  assert.equal(fingerprint('define', a), fingerprint('define', b));
+  assert.notEqual(fingerprint('learning', a), fingerprint('learning', b));
+  assert.notEqual(fingerprint('define', a), fingerprint('define', { ...a, needs: { ...a.needs, name: 'Other' } }));
+});
+
+test('submit: needs a ready phase and gates in order', { skip }, async () => {
+  const i = ready(); i.capConfirmed = false;
+  assert.equal((await save(m1, i)).status, 200);
+  assert.equal((await call('POST', '/api/approvals/ap1/define/submit', { cookie: m1 })).data.error, 'not_ready');
+  assert.equal((await call('POST', '/api/approvals/ap1/learning/submit', { cookie: m1 })).data.error, 'order');
+  assert.equal((await save(m1, ready())).status, 200);
+  const r = await call('POST', '/api/approvals/ap1/define/submit', { cookie: m1, body: { note: 'Please check the personas.' } });
+  assert.equal(r.status, 200);
+  assert.equal(gate(r.data, 'define').status, 'pending');
+  assert.equal(gate(r.data, 'define').note, 'Please check the personas.');
+});
+
+test('while pending the initiative is read-only for everyone', { skip }, async () => {
+  const i = ready(); i.needs.name = 'Changed while pending';
+  assert.equal((await save(m1, i)).status, 423);
+  assert.equal((await save(admin, i)).status, 423);
+});
+
+test('no self-approval; members cannot approve; returning needs a comment', { skip }, async () => {
+  assert.equal((await call('POST', '/api/approvals/ap1/define/approve', { cookie: m1 })).data.error, 'self');
+  assert.equal((await call('POST', '/api/approvals/ap1/define/approve', { cookie: m2 })).data.error, 'forbidden');
+  assert.equal((await call('POST', '/api/approvals/ap1/define/return', { cookie: admin, body: { comment: '' } })).data.error, 'invalid');
+  const q = (await call('GET', '/api/approvals/queue', { cookie: admin })).data.items;
+  assert.equal(q.length, 1); assert.equal(q[0].canDecide, true); assert.equal(q[0].initiativeName, 'Approval Hub');
+  assert.equal((await call('GET', '/api/approvals/status', { cookie: admin })).data.waiting, 1);
+});
+
+test('return, edit, resubmit, approve; then changing covered content needs re-approval', { skip }, async () => {
+  let r = await call('POST', '/api/approvals/ap1/define/return', { cookie: admin, body: { comment: 'Add People managers.' } });
+  assert.equal(gate(r.data, 'define').status, 'returned');
+  assert.equal(gate(r.data, 'define').comment, 'Add People managers.');
+  const i = ready(); i.rows.push(newRow('People managers', baselineAnswers('Proficient')));
+  assert.equal((await save(m1, i)).status, 200);
+  await call('POST', '/api/approvals/ap1/define/submit', { cookie: m1 });
+  r = await call('POST', '/api/approvals/ap1/define/approve', { cookie: admin, body: { comment: 'Looks right.' } });
+  assert.equal(gate(r.data, 'define').status, 'approved');
+  assert.equal(gate(r.data, 'define').decidedAs, 'admin');
+  // A change the gate does not cover keeps the approval.
+  i.modes = { 'End users': ['In-app guidance'] };
+  assert.equal((await save(m1, i)).status, 200);
+  assert.equal(gate((await call('GET', '/api/approvals/status', { cookie: m1 })).data, 'define').status, 'approved');
+  // A change it covers does not.
+  i.needs = { ...i.needs, outcome: 'Faster publishing\nFewer tickets' };
+  assert.equal((await save(m1, i)).status, 200);
+  assert.equal(gate((await call('GET', '/api/approvals/status', { cookie: m1 })).data, 'define').status, 'changed');
+  assert.equal((await call('POST', '/api/approvals/ap1/learning/submit', { cookie: m1 })).data.error, 'order');
+  await call('POST', '/api/approvals/ap1/define/submit', { cookie: m1 });
+  r = await call('POST', '/api/approvals/ap1/define/approve', { cookie: admin });
+  assert.equal(gate(r.data, 'define').status, 'approved');
+});
+
+test('withdraw unlocks; only the submitter or an admin can withdraw', { skip }, async () => {
+  const i = (await call('GET', '/api/initiatives', { cookie: m1 })).data.items.find(x => x.id === 'ap1').data;
+  i.assessConfirmed = true;
+  assert.equal((await save(m1, i)).status, 200);
+  assert.equal((await call('POST', '/api/approvals/ap1/learning/submit', { cookie: m1 })).status, 200);
+  assert.equal((await call('POST', '/api/approvals/ap1/learning/withdraw', { cookie: m2 })).data.error, 'forbidden');
+  const r = await call('POST', '/api/approvals/ap1/learning/withdraw', { cookie: m1 });
+  assert.equal(gate(r.data, 'learning').status, 'none');
+  assert.equal((await save(m1, i)).status, 200);
+});
+
+test('delegation: a team member can approve only between the dates the admin set', { skip }, async () => {
+  await call('POST', '/api/approvals/ap1/learning/submit', { cookie: m1 });
+  const today = new Date().toISOString().slice(0, 10), later = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10), tomorrow = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
+  assert.equal((await call('POST', '/api/admin/approvals/delegations', { cookie: admin, body: { userId: 'AD-001', from: today, to: later } })).status, 400);
+  let s = await call('POST', '/api/admin/approvals/delegations', { cookie: admin, body: { userId: 'TM-002', from: tomorrow, to: later } });
+  assert.equal(s.data.delegations[0].state, 'scheduled');
+  assert.equal((await call('POST', '/api/approvals/ap1/learning/approve', { cookie: m2 })).data.error, 'forbidden');
+  await call('POST', `/api/admin/approvals/delegations/${s.data.delegations[0].id}/revoke`, { cookie: admin });
+  s = await call('POST', '/api/admin/approvals/delegations', { cookie: admin, body: { userId: 'TM-002', from: today, to: later } });
+  assert.ok(s.data.delegations.some(d => d.state === 'active' && d.userId === 'TM-002'));
+  const st = (await call('GET', '/api/approvals/status', { cookie: m2 })).data;
+  assert.equal(st.canApprove, true); assert.equal(st.delegation.to.slice(0, 10), later);
+  const r = await call('POST', '/api/approvals/ap1/learning/approve', { cookie: m2, body: { comment: 'Approved while the lead is away.' } });
+  assert.equal(gate(r.data, 'learning').status, 'approved');
+  assert.equal(gate(r.data, 'learning').decidedAs, 'delegate');
+  await call('POST', `/api/admin/approvals/delegations/${s.data.delegations.find(d => d.state === 'active').id}/revoke`, { cookie: admin });
+  assert.equal((await call('GET', '/api/approvals/status', { cookie: m2 })).data.canApprove, false);
+});
+
+test('escalation: overdue after 1 working day, then the backup approver may decide', { skip }, async () => {
+  // A fresh initiative from member2, submitted by member2.
+  version = 0;
+  const i = ready(); i.id = 'ap2'; i.needs = { ...i.needs, name: 'Escalation Hub' };
+  assert.equal((await save(m2, i)).status, 200);
+  assert.equal((await call('POST', '/api/approvals/ap2/define/submit', { cookie: m2 })).status, 200);
+  assert.equal((await call('PUT', '/api/admin/approvals', { cookie: admin, body: { backupApprover: 'TM-001', overdueDays: 1, escalateDays: 1 } })).status, 200);
+  // Not escalated yet: member1 (backup) cannot decide.
+  assert.equal((await call('POST', '/api/approvals/ap2/define/approve', { cookie: m1 })).data.error, 'forbidden');
+  let q = (await call('GET', '/api/approvals/queue', { cookie: m1 })).data.items;
+  assert.equal(q[0].overdue, false); assert.equal(q[0].canDecide, false);
+  // Move the submission back 2 weeks: overdue and escalated.
+  await raw.query(`UPDATE approval_requests SET submitted_at = now() - interval '14 days' WHERE initiative_id = 'ap2' AND status = 'pending'`);
+  q = (await call('GET', '/api/approvals/queue', { cookie: m1 })).data.items;
+  assert.equal(q[0].overdue, true); assert.equal(q[0].escalated, true); assert.equal(q[0].canDecide, true);
+  const r = await call('POST', '/api/approvals/ap2/define/approve', { cookie: m1 });
+  assert.equal(r.status, 200);
+  assert.equal(((r.data.byInitiative.ap2 || {}).define || {}).decidedAs, 'backup');
+});
+
+test('the activity log records submissions, decisions, delegations and invalidations', { skip }, async () => {
+  const actions = (await call('GET', '/api/admin/audit?limit=300', { cookie: admin })).data.items.map(e => e.action);
+  for (const a of ['approval.submitted', 'approval.returned', 'approval.approved', 'approval.invalidated', 'approval.withdrawn', 'approval.delegated', 'approval.delegation_revoked', 'approval.settings_changed']) assert.ok(actions.includes(a), a);
+});
