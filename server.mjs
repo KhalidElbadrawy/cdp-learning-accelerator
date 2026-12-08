@@ -23,6 +23,7 @@ import { openStore, ID_RE } from './server/db.mjs';
 import { openAuth, publicUser, can } from './server/auth.mjs';
 import { openApprovals } from './server/approvals.mjs';
 import { loadFeatures } from './server/features.mjs';
+import { openFramework } from './server/framework.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -35,7 +36,7 @@ const WRITE_LIMIT = Number(process.env.WRITE_LIMIT) || 900;
 const LOGIN_LIMIT = Number(process.env.LOGIN_LIMIT) || 20;   // sign-in attempts per IP per 10 minutes
 
 const ai = pickProvider();
-let store = null, auth = null, approvals = null;
+let store = null, auth = null, approvals = null, framework = null;
 const FEATURES = loadFeatures();   // switches in features.json, see server/features.mjs
 
 // ---- Guards ----
@@ -141,14 +142,25 @@ async function handleAdmin(req, res, url, user) {
   const ip = clientIp(req);
   if (req.method !== 'GET' && !sameSite(req)) return sendJson(res, 403, { error: 'forbidden' });
   const fail = e => {
-    const status = { not_found: 404, taken: 409, last_admin: 409, self: 409, invalid: 400 }[e.code];
-    if (status) return sendJson(res, status, { error: e.code, message: e.message });
+    const status = { not_found: 404, taken: 409, last_admin: 409, self: 409, invalid: 400, too_large: 413 }[e.code];
+    if (status) return sendJson(res, status, { error: e.code, message: e.message, problems: e.problems });
     throw e;
   };
   try {
     if (url.pathname === '/api/admin/users' && req.method === 'GET') return sendJson(res, 200, { users: await auth.listUsers() });
     if (url.pathname === '/api/admin/audit' && req.method === 'GET') return sendJson(res, 200, { items: await auth.auditLog(Number(url.searchParams.get('limit')) || 100) });
     if (url.pathname === '/api/admin/users' && req.method === 'POST') return sendJson(res, 200, await auth.createUser(user, await readBody(req), ip));
+    if (url.pathname.startsWith('/api/admin/framework')) {
+      if (!framework) return sendJson(res, 404, { error: 'not_found' });
+      if (url.pathname === '/api/admin/framework' && req.method === 'GET') return sendJson(res, 200, await framework.editorState());
+      if (url.pathname === '/api/admin/framework/draft' && req.method === 'PUT') { await framework.saveDraft(user, (await readBody(req)).content); return sendJson(res, 200, await framework.editorState()); }
+      if (url.pathname === '/api/admin/framework/draft' && req.method === 'DELETE') { await framework.discardDraft(user); return sendJson(res, 200, await framework.editorState()); }
+      if (url.pathname === '/api/admin/framework/publish' && req.method === 'POST') { await framework.publish(user, (await readBody(req)).note); return sendJson(res, 200, await framework.editorState()); }
+      const rv = url.pathname.match(/^\/api\/admin\/framework\/versions\/(\d{1,6})\/restore$/);
+      if (rv && req.method === 'POST') { await framework.restore(user, rv[1]); return sendJson(res, 200, await framework.editorState()); }
+      return sendJson(res, 404, { error: 'not_found' });
+    }
+    if (url.pathname.startsWith('/api/admin/approvals') && !approvals) return sendJson(res, 404, { error: 'not_found' });
     if (url.pathname === '/api/admin/approvals' && req.method === 'GET') return sendJson(res, 200, await approvals.getSettings());
     if (url.pathname === '/api/admin/approvals' && req.method === 'PUT') return sendJson(res, 200, await approvals.saveSettings(user, await readBody(req)));
     if (url.pathname === '/api/admin/approvals/delegations' && req.method === 'POST') return sendJson(res, 200, await approvals.addDelegation(user, await readBody(req)));
@@ -165,7 +177,7 @@ async function handleAdmin(req, res, url, user) {
 
 // ---- Shared initiatives ----
 async function handleStorage(req, res, url, user) {
-  if (url.pathname === '/api/storage' && req.method === 'GET') return sendJson(res, 200, { shared: !!store, signIn: !!auth, approvals: !!approvals, contentEditor: !!(auth && FEATURES.contentEditor) });
+  if (url.pathname === '/api/storage' && req.method === 'GET') return sendJson(res, 200, { shared: !!store, signIn: !!auth, approvals: !!approvals, contentEditor: !!framework });
   if (!store) return sendJson(res, 404, { error: 'not_found' });
   const denied = perm => user && !can(user, perm);
   const noPermission = what => sendJson(res, 403, { error: 'no_permission', message: `Your account is not allowed to ${what}. Ask the admin.` });
@@ -268,6 +280,13 @@ async function handleApi(req, res, url) {
   }
   if (url.pathname.startsWith('/api/admin/')) return auth ? handleAdmin(req, res, url, user) : sendJson(res, 404, { error: 'not_found' });
   if (url.pathname.startsWith('/api/approvals/')) return handleApprovals(req, res, url, user);
+  if (url.pathname.startsWith('/api/framework/')) {
+    if (!framework) return sendJson(res, 404, { error: 'not_found' });
+    if (url.pathname === '/api/framework/current' && req.method === 'GET') return sendJson(res, 200, await framework.current());
+    const fv = url.pathname.match(/^\/api\/framework\/versions\/(\d{1,6})$/);
+    if (fv && req.method === 'GET') { try { return sendJson(res, 200, await framework.version(fv[1])); } catch (e) { return sendJson(res, 404, { error: 'not_found' }); } }
+    return sendJson(res, 404, { error: 'not_found' });
+  }
   if (url.pathname.startsWith('/api/initiatives')) return handleStorage(req, res, url, user);
 
   if (req.method !== 'POST' || !['/api/rafeeq/json', '/api/rafeeq/chat'].includes(url.pathname)) return sendJson(res, 404, { error: 'not_found' });
@@ -358,6 +377,7 @@ async function start() {
         store = await openStore();
         if (FEATURES.signIn) auth = await openAuth(store.pool);
         if (FEATURES.approvals && auth) approvals = await openApprovals(store.pool, auth);
+        if (FEATURES.contentEditor && auth) framework = await openFramework(store.pool, auth);
         break;
       }
       catch (e) {
@@ -367,6 +387,6 @@ async function start() {
       }
     }
   }
-  server.listen(PORT, () => console.log(`CDP Learning Accelerator on port ${PORT}. Rafeeq: ${ai ? `on (${ai.name}, ${ai.model})` : 'off'}${ACCESS_CODE ? ', access code required' : ''}. Storage: ${store ? 'shared database' : 'each browser'}. Sign-in: ${auth ? 'on' : 'off'}. Approvals: ${approvals ? 'on' : 'off'}. Content editor: ${auth && FEATURES.contentEditor ? 'on' : 'off'}.`));
+  server.listen(PORT, () => console.log(`CDP Learning Accelerator on port ${PORT}. Rafeeq: ${ai ? `on (${ai.name}, ${ai.model})` : 'off'}${ACCESS_CODE ? ', access code required' : ''}. Storage: ${store ? 'shared database' : 'each browser'}. Sign-in: ${auth ? 'on' : 'off'}. Approvals: ${approvals ? 'on' : 'off'}. Content editor: ${framework ? 'on' : 'off'}.`));
 }
 start();

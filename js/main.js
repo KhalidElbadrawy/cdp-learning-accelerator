@@ -21,6 +21,9 @@ import { adminView } from './ui/views/admin.js';
 import { submits, authClicks, authChanges, setSignedInHandler, loadAdmin } from './ui/authActions.js';
 import { gatePanel, approvalsQueueView, gateState } from './ui/views/approvals.js';
 import { approvalClicks, approvalInputs, approvalSubmits, installApprovalGuard, startApprovals, loadApprovalQueue } from './ui/approvalActions.js';
+import { frameworkView } from './ui/views/framework.js';
+import { frameworkClicks, frameworkInputs, frameworkChanges, frameworkSubmits, loadFramework } from './ui/frameworkActions.js';
+import { loadCurrentCatalog, syncCatalog, catalogOn } from './ui/catalogRuntime.js';
 
 const VIEWS = {
   dash: homeView, ongoing: listView, done: listView, repo: repoView,
@@ -44,6 +47,15 @@ const withGate = (fn, key, top) => (s, init) => (top ? gatePanel(s, init, key) +
 VIEWS.capability = withGate(capabilityView, 'define');
 VIEWS.evidence = withGate(evidenceView, 'learning');
 VIEWS.handoff = withGate(handoffView, 'handoff', true);
+VIEWS.framework = s => {
+  if (!s.auth.user || s.auth.user.role !== 'admin' || !catalogOn()) return homeView(s, active());
+  if (!s.fx.st && !s.fx.loading) { state.fx.loading = true; loadFramework().finally(() => { state.fx.loading = false; }); }
+  return frameworkView(s);
+};
+Object.assign(clicks, frameworkClicks);
+Object.assign(inputs, frameworkInputs);
+Object.assign(changes, frameworkChanges);
+Object.assign(submits, frameworkSubmits);
 Object.assign(clicks, approvalClicks);
 Object.assign(inputs, approvalInputs);
 Object.assign(submits, approvalSubmits);
@@ -68,6 +80,7 @@ function view(s) {
 }
 
 function paint(s) {
+  syncCatalog();
   if (s.auth.mode === 'signed-out') { root.innerHTML = loginView(s) + (s.toast ? `<div class="toast" role="status">${esc(s.toast)}</div>` : ''); focusFirst('#login-user'); return; }
   if (s.auth.mode === 'signed-in' && s.auth.user.mustChange) { root.innerHTML = passwordView(s, { required: true }); focusFirst('#pw-current'); return; }
   if (!s.ready) { root.innerHTML = `<div class="empty" style="min-height:60vh;justify-content:center"><span class="spinner"></span><span class="small">Loading your initiatives…</span></div>`; return; }
@@ -197,7 +210,9 @@ function startApp() {
   // Rafeeq appears only where a model can be reached (not in a downloaded copy) and the account may use it.
   rafiqAvailable().then(on => { if (on && allowed('rafeeq')) { state.rafiq = { ...state.rafiq, on: true }; render(); } });
   if (state.auth.mode === 'signed-in' && state.features.approvals) { installApprovalGuard(); startApprovals(); }
-  createRepository().then(boot).catch(() => { state.ready = true; render(); });
+  // The published framework is applied before initiatives are read (they may use its personas).
+  const catalog = state.auth.mode === 'signed-in' ? loadCurrentCatalog() : Promise.resolve();
+  catalog.then(() => createRepository()).then(boot).catch(() => { state.ready = true; render(); });
 }
 setSignedInHandler(user => {
   if (user.mustChange) { render(); return; }

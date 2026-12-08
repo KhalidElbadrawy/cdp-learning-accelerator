@@ -15,6 +15,8 @@ export const state = {
   auth: { mode: 'checking' }, admin: {},
   // Feature switches reported by the server (features.json).
   features: {},
+  // Framework content (content editor on): the latest published version; the editor's working state.
+  catalog: null, fx: {},
   // Approval gates (only with sign-in): each initiative's gate states, what waits for this user.
   approvals: { enabled: false, gates: [], byInitiative: {}, waiting: 0, canApprove: false, settings: { overdueDays: 1, escalateDays: 1 } },
   // Rafeeq (AI assistant): on only when Claude is reachable here; results and chat are never saved.
@@ -82,6 +84,18 @@ export function update(fn, { silent = false } = {}) {
   if (!silent) render();
 }
 
+// Changes an initiative that is not the open one (used by the admin's "move to latest version").
+export function updateById(id, fn) {
+  const cur = state.inits.find(x => x.id === id);
+  if (!cur) return false;
+  if (pendingGate(id)) { say('That initiative is waiting for approval, so it cannot be changed now.'); return false; }
+  const next = { ...fn(cur), updatedAt: new Date().toISOString() };
+  state.inits = state.inits.map(x => (x.id === id ? next : x));
+  scheduleSave(id);
+  render();
+  return true;
+}
+
 const timers = new Map();
 function scheduleSave(id) {
   clearTimeout(timers.get(id));
@@ -113,6 +127,8 @@ export async function saveNow(id) {
 
 export function startDraft() {
   const d = newInitiative();
+  // With the content editor on, a new initiative starts on the latest published framework version.
+  if (state.catalog) d.catalogVersion = state.catalog.current;
   state.draft = d; state.activeId = d.id;
   state.ui = {};
   return d;

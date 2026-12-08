@@ -17,7 +17,7 @@ const BOOT = typeof performance !== 'undefined' ? performance.now() : 0;
 export const TITLES = {
   dash: 'Home', ongoing: 'Ongoing Initiatives', done: 'Completed Initiatives', repo: 'Persona Profile',
   needs: 'Business Needs', personas: 'Persona Selection', proficiency: 'Proficiency Level', capability: 'Capability Architecture',
-  pathedit: 'Edit Learning Path', admin: 'Admin panel', password: 'Change password', approvals: 'Approvals',
+  pathedit: 'Edit Learning Path', admin: 'Admin panel', password: 'Change password', approvals: 'Approvals', framework: 'Framework content',
   learning: 'Learning Modes', assess: 'Assessment Modes', evidence: 'Readiness Evidence',
   upload: 'Upload Activities', classify: 'Content Type and Proficiency', map: 'Map Personas to Activities', paths: 'Learning Paths',
   handoff: 'Design Document Hand-off'
@@ -26,6 +26,7 @@ export const TITLES = {
 const navItems = s => [
   ...NAV,
   ...(s.approvals && s.approvals.canApprove ? [{ id: 'approvals', label: 'Approvals', icon: 'check', badge: s.approvals.waiting }] : []),
+  ...(s.auth && s.auth.user && s.auth.user.role === 'admin' && s.features && s.features.contentEditor ? [{ id: 'framework', label: 'Framework content', icon: 'layers' }] : []),
   ...(s.auth && s.auth.user && s.auth.user.role === 'admin' ? [{ id: 'admin', label: 'Admin panel', icon: 'shield' }] : [])
 ];
 const badge = n => (n ? `<span class="nav-badge" aria-label="${n} waiting">${n}</span>` : '');
@@ -47,7 +48,7 @@ export function mobileNav(s) {
 
 export function topbar(s, init) {
   const flow = FLOW.some(f => f.screen === s.screen) || s.screen === 'pathedit';
-  const crumb = flow && init ? `${esc(init.needs.name || 'New initiative')} · ${esc(phaseOf(s.screen === 'pathedit' ? 'paths' : s.screen))} · ${esc(TITLES[s.screen] || '')}` : (s.screen === 'dash' ? 'CDP Learning Accelerator · Home' : ['admin', 'password'].includes(s.screen) ? 'Account' : s.screen === 'approvals' ? 'Approvals' : 'Initiatives');
+  const crumb = flow && init ? `${esc(init.needs.name || 'New initiative')} · ${esc(phaseOf(s.screen === 'pathedit' ? 'paths' : s.screen))} · ${esc(TITLES[s.screen] || '')}` : (s.screen === 'dash' ? 'CDP Learning Accelerator · Home' : ['admin', 'password', 'framework'].includes(s.screen) ? 'Account' : s.screen === 'approvals' ? 'Approvals' : 'Initiatives');
   return `<header class="topbar">
     <div class="topbar-left">
       ${when(s.screen !== 'dash', `<button class="btn ghost small" data-act="back" aria-label="Back to the previous page">${icon('back', 15)}<span>Back</span></button>`)}

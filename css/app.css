@@ -498,3 +498,15 @@ main.enter .hero-text > * { animation: none; }
 .gate-panel.gate-returned, .gate-panel.gate-changed { border-color: rgba(233,67,233,.5); }
 .nav-badge { margin-left: auto; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px; background: var(--quantum, #E943E9); color: #fff; font-size: 11.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
 .locked-note { align-self: center; color: var(--quantum-pale); }
+
+/* ---- framework content editor ---- */
+.fx-bar { gap: 12px; }
+.fx-bar.has-draft { border-color: rgba(0,149,255,.5); }
+.fx-item { gap: 12px; padding: 16px 20px; }
+.fx-item > summary { cursor: pointer; list-style: none; }
+.fx-item > summary::-webkit-details-marker { display: none; }
+.fx-item:not([open]) { gap: 0; }
+.fx-add { border-style: dashed; }
+tr.fx-retired td { opacity: .55; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+table.data td .field { min-width: 120px; }

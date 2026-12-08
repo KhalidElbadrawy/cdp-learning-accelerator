@@ -3,6 +3,7 @@
 // Layout, by reader: a one-page summary (sponsor), Part A learning design (L&D and approver),
 // Part B vendor build brief (vendor), then an appendix with the full matrices and sign-off.
 // The document shows decisions only: anything still missing is listed once, in "Open items".
+import { DOC_TEXT as T } from '../../rules/documentText.js';
 import { esc, each, when } from '../dom.js';
 import { LEVELS, DOMAINS } from '../../rules/framework.js';
 import { TIMELINE_WEEKS } from '../../rules/workbook.js';
@@ -139,11 +140,11 @@ export function documentHtml(d, init) {
 
   return `<div class="idd">
   <div class="cover avoid">
-    <div class="top"><b style="font-size:9pt">Common Digital Platforms</b>
+    <div class="top"><b style="font-size:9pt">${esc(T.org)}</b>
       <div style="text-align:right;display:flex;flex-direction:column;gap:1.5mm;align-items:flex-end">${d.final ? pill('Final for approval', 'ok') : pill('Draft', 'dark')}<span style="font-size:8pt;color:rgba(255,255,255,.75)">${esc(d.ref)} · Version ${esc(d.version)}</span></div></div>
     <div style="margin-top:6mm;font-size:8.5pt;color:#66BEFF">CDP Learning Accelerator</div>
-    <div class="ttl"><span>${esc(d.platform)}</span><br>Design Document</div>
-    <p>Defines the learning solution for this initiative: who is affected, the proficiency each persona needs, how each persona learns and proves readiness, and exactly what the vendor builds.</p>
+    <div class="ttl"><span>${esc(d.platform)}</span><br>${esc(T.docTitle)}</div>
+    <p>${esc(T.coverIntro)}</p>
     <span class="bar"></span>
   </div>
 
@@ -156,21 +157,21 @@ export function documentHtml(d, init) {
   </div>
 
 
-  ${sec('', 'At a glance', '', `<div class="cols avoid">
+  ${sec('', T.secGlanceTitle, '', `<div class="cols avoid">
       <div><b style="font-size:9pt">Business outcomes</b>${d.outcomes.length ? `<ol class="list">${each(d.outcomes, o => `<li>${esc(o)}</li>`)}</ol>` : `<p style="margin-top:1.5mm">${notSet}</p>`}
-        ${when(d.outcomes.length, `<p class="muted" style="margin-top:1.5mm">Success is evidenced against these outcomes; KPIs, baselines and targets are set in the Measure phase.</p>`)}</div>
+        ${when(d.outcomes.length, `<p class="muted" style="margin-top:1.5mm">${esc(T.outcomesNote)}</p>`)}</div>
       <div><b style="font-size:9pt">Critical processes</b>${d.processes.length ? `<ol class="list">${each(d.processes, o => `<li>${esc(o)}</li>`)}</ol>` : `<p style="margin-top:1.5mm">${notSet}</p>`}</div>
     </div>
     <table style="margin-top:4mm"><thead><tr><th>Persona</th><th>Level</th><th style="text-align:right">Activities</th><th style="text-align:right">Learning time</th><th style="text-align:right">Assessments</th><th>Recognition</th></tr></thead><tbody>
     ${each(d.personaRows, r => `<tr><td><b>${esc(r.title)}</b></td><td>${chip(r.prof)}</td><td style="text-align:right">${r.activities}</td><td style="text-align:right">${r.time ? esc(r.time) : '<span class="ns">Path not generated</span>'}</td><td style="text-align:right">${r.assess}</td><td>${esc(r.recognition || '—')}</td></tr>`)}</tbody></table>`, 'avoid')}
 
-  ${part('Part A', 'Learning design', 'For the learning team and approver')}
+  ${part(T.partALabel, T.partATitle, T.partASub)}
 
-  ${sec('01', 'Capability architecture', 'The proficiency each persona needs in each domain after go-live. The overall level sets their learning and assessment modes.',
+  ${sec('01', T.sec01Title, T.sec01Intro,
     `<table><thead><tr><th style="width:30%">Persona</th>${each(DOMAINS, x => `<th>${esc(x.header)}</th>`)}<th>Overall</th></tr></thead><tbody>
     ${each(d.capability, r => `<tr><td><b>${esc(r.persona)}</b></td>${each(r.levels, l => `<td>${chip(l)}</td>`)}<td>${chip(r.overall)}</td></tr>`)}</tbody></table>`)}
 
-  ${sec('02', 'How each persona learns and proves readiness', 'Learning modes are grouped by type. A dashed outline marks a mode outside the framework for that level; its decision is in the deviation register (A1).',
+  ${sec('02', T.sec02Title, T.sec02Intro,
     `<div class="pgrid">${each(d.learning, l => {
       const assess = d.assessment.filter(a => a.marks[d.personas.findIndex(p => p.title === l.persona)]);
       return `<div class="pcard"><div class="ph"><b style="font-size:10pt">${esc(l.persona)}</b>${chip(l.prof)}<span class="muted" style="margin-left:auto">${l.count} learning modes</span></div>
@@ -179,9 +180,9 @@ export function documentHtml(d, init) {
       </div>`;
     })}</div>`)}
 
-  ${part('Part B', 'Vendor build brief', 'For the vendor')}
+  ${part(T.partBLabel, T.partBTitle, T.partBSub)}
 
-  ${sec('03', 'Assets to build', 'Every learning and assessment asset across all personas, in journey order. Build each once; "Personas" shows who takes it and "Activities" how many system activities it covers.',
+  ${sec('03', T.sec03Title, T.sec03Intro,
     d.assets.length ? `<table><thead><tr><th style="width:30%">Asset</th><th>Delivery</th><th>Personas</th><th style="text-align:right">Activities</th><th style="text-align:right">Time per learner</th></tr></thead><tbody>
     ${each(stepOrder, n => { const list = d.assets.filter(a => a.step === n); return `<tr class="grp"><td colspan="5">Step ${n} · ${esc(list[0].stepTitle)}</td></tr>${each(list, a => `<tr><td><b>${esc(a.name)}</b><br><span class="muted">${a.kind === 'assessment' ? `Assessment · ${esc(a.level)}` : a.kind === 'fixed' ? 'Journey asset · every persona' : 'Learning mode'}</span></td><td>${esc(a.where || '—')}</td><td>${esc(a.personas.join(', '))}</td><td style="text-align:right">${a.activities || '—'}</td><td style="text-align:right">${esc(a.time)}</td></tr>`)}`; })}</tbody></table>`
     : '<p class="muted">Generate the learning paths to list the assets.</p>')}
@@ -197,32 +198,32 @@ export function documentHtml(d, init) {
       ${each(p.plan, x => `<tr><td>${esc(x.tx.name)}${x.above ? `<br>${pill('Above persona level, see A1', 'dev')}` : ''}</td><td>${esc(x.tx.workflow || '—')}</td><td>${chip(x.level)}</td><td>${esc(x.modes.join(', '))}</td><td>${esc(x.assess.map(k => k.split('|')[1]).join(', '))}</td></tr>`)}</tbody></table>
     </div>`) : ''}
 
-  ${part('Appendix', 'Reference and sign-off', 'Full detail behind Parts A and B')}
+  ${part(T.appendixLabel, T.appendixTitle, T.appendixSub)}
 
-  ${sec('A1', 'Deviation register', 'Every departure from the CDP Learning Framework, with its rationale and decision.',
+  ${sec('A1', T.secA1Title, T.secA1Intro,
     devN ? `<table><thead><tr><th>ID</th><th style="width:24%">Persona and item</th><th style="width:22%">Framework position</th><th style="width:28%">Rationale</th><th>Decision</th></tr></thead><tbody>
     ${each(d.deviations, x => `<tr><td>${pill(x.id, 'dev')}</td><td><b>${esc(x.persona)}</b><br>${esc(x.kind)}: ${esc(x.item)}</td><td class="muted">${esc(x.position)}</td><td>${x.rationale ? esc(x.rationale) : notSet}</td>
       <td>${x.decided ? `${pill('Accepted', 'ok')}<br><span class="muted">${esc(x.approver)}${x.date ? ', ' + esc(new Date(x.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' })) : ''}</span>` : pill('Decision pending', 'wait')}</td></tr>`)}</tbody></table>`
     : '<p class="muted">No deviations: every learning mode, assessment mode and activity fits each persona\'s proficiency.</p>')}
 
-  ${sec('A2', 'Learning mode matrix', '', `<table><thead><tr><th>Learning mode</th>${each(d.learning, l => `<th style="text-align:center">${esc(l.persona)}</th>`)}</tr></thead><tbody>
+  ${sec('A2', T.secA2Title, '', `<table><thead><tr><th>Learning mode</th>${each(d.learning, l => `<th style="text-align:center">${esc(l.persona)}</th>`)}</tr></thead><tbody>
     ${each(d.families, f => `<tr class="grp"><td colspan="${d.learning.length + 1}">${esc(f.name)}</td></tr>${each(f.modes, m => `<tr><td>${esc(m)}</td>${each(d.learning, l => { const c = l.cells.find(x => x.mode === m) || {};
       return `<td style="text-align:center">${c.dev ? `<span class="mk" style="background:#FBE1FB;color:#A02B93">!</span>` : (c.on ? '<span class="mk" style="background:#10213A;color:#fff">✓</span>' : '<span style="color:#C5CED8">–</span>')}</td>`; })}</tr>`)}`)}</tbody></table>`)}
 
-  ${sec('A3', 'Assessment and readiness evidence', 'Levels are cumulative: a persona at a higher level also completes the modes below it.',
+  ${sec('A3', T.secA3Title, T.secA3Intro,
     `<table><thead><tr><th>Assessment mode</th><th>Level</th><th style="width:30%">Readiness evidence</th><th>Source</th>${each(d.personas, p => `<th style="text-align:center">${esc(p.title)}</th>`)}</tr></thead><tbody>
     ${each(d.assessment, a => `<tr><td><b>${esc(a.mode)}</b></td><td>${chip(a.level)}</td><td>${esc(a.evidence)}</td><td class="muted">${esc(a.source)}</td>${each(a.marks, m => `<td style="text-align:center">${m ? '<span class="mk" style="background:#10213A;color:#fff">✓</span>' : '<span style="color:#C5CED8">–</span>'}</td>`)}</tr>`)}</tbody></table>`)}
 
-  ${sec('A4', 'Measurement hand-off', 'The readiness evidence feeds the Effectiveness Tracking Plan in the Measure phase.',
+  ${sec('A4', T.secA4Title, T.secA4Intro,
     `<div class="facts" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:0">${fact('Tracking owner', d.measure.owner)}${fact('Baseline captured by', d.measure.baseline)}${fact('First readiness review', d.measure.review)}</div>`, 'avoid')}
 
-  ${d.approvals ? sec('A5', 'Approval and sign-off', 'Gate approvals recorded in the CDP Learning Accelerator.', `<table><thead><tr><th>Gate</th><th>Submitted by</th><th>Decision</th><th>Comment</th></tr></thead><tbody>
+  ${d.approvals ? sec('A5', T.secA5Title, T.secA5Intro, `<table><thead><tr><th>Gate</th><th>Submitted by</th><th>Decision</th><th>Comment</th></tr></thead><tbody>
       ${each(d.approvals, x => `<tr><td><b>${esc(x.gate)}</b></td><td>${esc(x.submittedBy || '—')}<br><span class="muted">${esc(x.submittedAt || '')}</span></td>
         <td>${x.status === 'approved' ? `${pill('Approved', 'ok')}<br><span class="muted">${esc(x.decidedBy)}${esc(x.as)}, ${esc(x.decidedAt)}</span>` : pill(x.statusText, 'wait')}</td><td>${esc(x.comment || '')}</td></tr>`)}</tbody></table>
       <div class="sign" style="margin-top:4mm"><div><b style="font-size:8.5pt">Vendor acknowledgement</b><span class="k">Name and role</span><span></span><span class="k">Signature</span><span></span><span class="k">Date</span><span></span></div></div>`, 'avoid')
-    : sec('A5', 'Approval and sign-off', '', `<div class="sign">${each(['Prepared by', 'Reviewed by', 'Approved by', 'Vendor acknowledgement'], k => `<div><b style="font-size:8.5pt">${k}</b><span class="k">Name and role</span><span></span><span class="k">Signature</span><span></span><span class="k">Date</span><span></span></div>`)}</div>`, 'avoid')}
+    : sec('A5', T.secA5Title, '', `<div class="sign">${each(['Prepared by', 'Reviewed by', 'Approved by', 'Vendor acknowledgement'], k => `<div><b style="font-size:8.5pt">${k}</b><span class="k">Name and role</span><span></span><span class="k">Signature</span><span></span><span class="k">Date</span><span></span></div>`)}</div>`, 'avoid')}
 
-  <div class="foot"><span>Common Digital Platforms · ${esc(d.platform)} Design Document · ${esc(d.ref)}</span><span>Version ${esc(d.version)}</span></div>
+  <div class="foot"><span>${esc(T.org)} · ${esc(d.platform)} ${esc(T.docTitle)} · ${esc(d.ref)}</span><span>Version ${esc(d.version)}</span></div>
 </div>`;
 }
 

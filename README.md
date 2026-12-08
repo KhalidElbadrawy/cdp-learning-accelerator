@@ -72,6 +72,22 @@ sent before it is approved). Gates are listed in `GATES` and can be changed ther
 - The admin can delegate approval to a team member between two dates.
 - Approvals appear in the Design Document's sign-off section and in the activity log.
 
+## Framework content editor
+With `contentEditor` on (`server/framework.mjs`, `js/engine/catalog.js`), admins get **Framework
+content** in the sidebar to edit the framework's wording and inventories without changing its logic:
+- **Personas**: name, archetype, summary, definition, quote, typical roles; add personas (each starts
+  as a copy of an existing one); retire personas (they leave new selections, stay on old initiatives).
+- **Proficiency**: the three questions, capability domain names, level descriptions. The three levels,
+  three questions per domain and the "first No sets the level" rule are fixed.
+- **Learning modes / assessment modes**: add, rename, retire, set level, type, evidence and the default
+  set. Every level keeps at least one mode, and one in its default set.
+- **Design Document**: its fixed wording (`js/rules/documentText.js`); calculated content is unchanged.
+
+Edits go into one shared draft; publishing (with a note) creates a new version, checked so no rule is
+broken. New initiatives start on the latest version (`catalogVersion`); existing ones keep theirs until
+an admin moves them (Versions tab). Any earlier version can be restored as a new version. With the
+switch off, the built-in framework is used everywhere.
+
 ## Sign-in, accounts and the admin panel
 With a database connected, everyone signs in (`server/auth.mjs`). First start creates:
 - **AD-001** `admin`: the admin (Team lead). Its first password is `ADMIN_INITIAL_PASSWORD` and must be

@@ -508,6 +508,18 @@ main.enter .hero-text > * { animation: none; }
 .nav-badge { margin-left: auto; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px; background: var(--quantum, #E943E9); color: #fff; font-size: 11.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
 .locked-note { align-self: center; color: var(--quantum-pale); }
 
+/* ---- framework content editor ---- */
+.fx-bar { gap: 12px; }
+.fx-bar.has-draft { border-color: rgba(0,149,255,.5); }
+.fx-item { gap: 12px; padding: 16px 20px; }
+.fx-item > summary { cursor: pointer; list-style: none; }
+.fx-item > summary::-webkit-details-marker { display: none; }
+.fx-item:not([open]) { gap: 0; }
+.fx-add { border-style: dashed; }
+tr.fx-retired td { opacity: .55; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+table.data td .field { min-width: 120px; }
+
 </style>
 </head>
 <body>
@@ -1844,7 +1856,7 @@ __m["js/engine/modes.js"] = (function () {
 const { LEVELS, MODE_GROUPS, ASSESS_GROUPS, ASSESS_DEFAULT } = __m["js/rules/framework.js"];
 const NON_COMPLIANT = 'Not Compliant with CDP Learning Framework';
 
-const MODES = MODE_GROUPS.reduce((all, g) => all.concat(g.modes.map(m => m[0]).filter(m => !all.includes(m))), []);
+const MODES = [];
 
 // The lowest level at which a mode is offered.
 function modeLevel(mode) {
@@ -1887,9 +1899,18 @@ function modesUpToLevel(selected, level) {
 
 // Assessment selections are keyed 'Level|Mode' because a mode can appear at more than one level.
 const ASSESS_INFO = {};
-ASSESS_GROUPS.forEach(g => g.modes.forEach(([mode, evidence, source]) => {
-  ASSESS_INFO[`${g.level}|${mode}`] = { key: `${g.level}|${mode}`, mode, level: g.level, evidence, source };
-}));
+
+// Rebuilds the lists derived from the mode inventories. Runs at start-up and whenever the framework
+// content changes (see engine/catalog.js); the lists are updated in place so every importer sees them.
+function refreshModes() {
+  MODES.length = 0;
+  MODE_GROUPS.forEach(g => g.modes.forEach(([m]) => { if (!MODES.includes(m)) MODES.push(m); }));
+  Object.keys(ASSESS_INFO).forEach(k => delete ASSESS_INFO[k]);
+  ASSESS_GROUPS.forEach(g => g.modes.forEach(([mode, evidence, source]) => {
+    ASSESS_INFO[`${g.level}|${mode}`] = { key: `${g.level}|${mode}`, mode, level: g.level, evidence, source };
+  }));
+}
+refreshModes();
 
 const ASSESS_MAX_ADVISED = 3;
 
@@ -1919,7 +1940,7 @@ function assessUpToLevel(keys, level) {
   return (keys || []).filter(k => LEVELS.indexOf(k.split('|')[0]) <= top);
 }
 
-return { NON_COMPLIANT, MODES, modeLevel, modeModel, defaultModes, modeDeviations, modesUpToLevel, ASSESS_INFO, ASSESS_MAX_ADVISED, defaultAssess, assessDeviations, assessComplete, assessUpToLevel };
+return { NON_COMPLIANT, MODES, modeLevel, modeModel, defaultModes, modeDeviations, modesUpToLevel, ASSESS_INFO, refreshModes, ASSESS_MAX_ADVISED, defaultAssess, assessDeviations, assessComplete, assessUpToLevel };
 })();
 
 // ---- js/rules/workbook.js ----
@@ -2773,6 +2794,8 @@ const state = {
   auth: { mode: 'checking' }, admin: {},
   // Feature switches reported by the server (features.json).
   features: {},
+  // Framework content (content editor on): the latest published version; the editor's working state.
+  catalog: null, fx: {},
   // Approval gates (only with sign-in): each initiative's gate states, what waits for this user.
   approvals: { enabled: false, gates: [], byInitiative: {}, waiting: 0, canApprove: false, settings: { overdueDays: 1, escalateDays: 1 } },
   // Rafeeq (AI assistant): on only when Claude is reachable here; results and chat are never saved.
@@ -2840,6 +2863,18 @@ function update(fn, { silent = false } = {}) {
   if (!silent) render();
 }
 
+// Changes an initiative that is not the open one (used by the admin's "move to latest version").
+function updateById(id, fn) {
+  const cur = state.inits.find(x => x.id === id);
+  if (!cur) return false;
+  if (pendingGate(id)) { say('That initiative is waiting for approval, so it cannot be changed now.'); return false; }
+  const next = { ...fn(cur), updatedAt: new Date().toISOString() };
+  state.inits = state.inits.map(x => (x.id === id ? next : x));
+  scheduleSave(id);
+  render();
+  return true;
+}
+
 const timers = new Map();
 function scheduleSave(id) {
   clearTimeout(timers.get(id));
@@ -2871,6 +2906,8 @@ async function saveNow(id) {
 
 function startDraft() {
   const d = newInitiative();
+  // With the content editor on, a new initiative starts on the latest published framework version.
+  if (state.catalog) d.catalogVersion = state.catalog.current;
   state.draft = d; state.activeId = d.id;
   state.ui = {};
   return d;
@@ -2914,7 +2951,7 @@ async function boot(repo) {
 
 const _normalize = normalizeInitiative;
 
-return { state, subscribe, render, active, say, setUi, go, back, allowed, pendingGate, update, saveNow, startDraft, removeInitiative, boot, _normalize };
+return { state, subscribe, render, active, say, setUi, go, back, allowed, pendingGate, update, updateById, saveNow, startDraft, removeInitiative, boot, _normalize };
 })();
 
 // ---- js/rules/durations.js ----
@@ -3972,6 +4009,78 @@ const _modeRules = MODE_RULES;
 return { suggestMapping, pathInsights, readinessCheck, _modeRules };
 })();
 
+// ---- js/rules/documentText.js ----
+__m["js/rules/documentText.js"] = (function () {
+// Fixed wording of the Design Document. The framework content editor can change any of these;
+// the document's calculated content (personas, paths, timings, deviations) always comes from the initiative.
+const DOC_TEXT = {
+  secGlanceTitle: "At a glance",
+  sec01Title: "Capability architecture",
+  sec01Intro: "The proficiency each persona needs in each domain after go-live. The overall level sets their learning and assessment modes.",
+  sec02Title: "How each persona learns and proves readiness",
+  sec02Intro: "Learning modes are grouped by type. A dashed outline marks a mode outside the framework for that level; its decision is in the deviation register (A1).",
+  sec03Title: "Assets to build",
+  sec03Intro: "Every learning and assessment asset across all personas, in journey order. Build each once; \"Personas\" shows who takes it and \"Activities\" how many system activities it covers.",
+  secA1Title: "Deviation register",
+  secA1Intro: "Every departure from the CDP Learning Framework, with its rationale and decision.",
+  secA2Title: "Learning mode matrix",
+  secA3Title: "Assessment and readiness evidence",
+  secA3Intro: "Levels are cumulative: a persona at a higher level also completes the modes below it.",
+  secA4Title: "Measurement hand-off",
+  secA4Intro: "The readiness evidence feeds the Effectiveness Tracking Plan in the Measure phase.",
+  secA5Title: "Approval and sign-off",
+  secA5Intro: "Gate approvals recorded in the CDP Learning Accelerator.",
+  partALabel: "Part A",
+  partATitle: "Learning design",
+  partASub: "For the learning team and approver",
+  partBLabel: "Part B",
+  partBTitle: "Vendor build brief",
+  partBSub: "For the vendor",
+  appendixLabel: "Appendix",
+  appendixTitle: "Reference and sign-off",
+  appendixSub: "Full detail behind Parts A and B",
+  org: "Common Digital Platforms",
+  docTitle: "Design Document",
+  coverIntro: "Defines the learning solution for this initiative: who is affected, the proficiency each persona needs, how each persona learns and proves readiness, and exactly what the vendor builds.",
+  outcomesNote: "Success is evidenced against these outcomes; KPIs, baselines and targets are set in the Measure phase."
+};
+
+// Labels shown in the content editor, in document order.
+const DOC_TEXT_LABELS = {
+  secGlanceTitle: "Section At a glance: heading",
+  sec01Title: "Section 01: heading",
+  sec01Intro: "Section 01: introduction",
+  sec02Title: "Section 02: heading",
+  sec02Intro: "Section 02: introduction",
+  sec03Title: "Section 03: heading",
+  sec03Intro: "Section 03: introduction",
+  secA1Title: "Section A1: heading",
+  secA1Intro: "Section A1: introduction",
+  secA2Title: "Section A2: heading",
+  secA3Title: "Section A3: heading",
+  secA3Intro: "Section A3: introduction",
+  secA4Title: "Section A4: heading",
+  secA4Intro: "Section A4: introduction",
+  secA5Title: "Section A5: heading",
+  secA5Intro: "Section A5: introduction",
+  partALabel: "Part A: label",
+  partATitle: "Part A: heading",
+  partASub: "Part A: audience line",
+  partBLabel: "Part B: label",
+  partBTitle: "Part B: heading",
+  partBSub: "Part B: audience line",
+  appendixLabel: "Appendix: label",
+  appendixTitle: "Appendix: heading",
+  appendixSub: "Appendix: audience line",
+  org: "Organisation name (cover and footer)",
+  docTitle: "Document title",
+  coverIntro: "Cover introduction",
+  outcomesNote: "Note under business outcomes"
+};
+
+return { DOC_TEXT, DOC_TEXT_LABELS };
+})();
+
 // ---- js/engine/rafiq.js ----
 __m["js/engine/rafiq.js"] = (function () {
 // Rafeeq, the AI assistant (by CDP L&K). Pure functions only: each task builds a prompt from the
@@ -4236,6 +4345,7 @@ __m["js/ui/views/document.js"] = (function () {
 // Layout, by reader: a one-page summary (sponsor), Part A learning design (L&D and approver),
 // Part B vendor build brief (vendor), then an appendix with the full matrices and sign-off.
 // The document shows decisions only: anything still missing is listed once, in "Open items".
+const { DOC_TEXT: T } = __m["js/rules/documentText.js"];
 const { esc, each, when } = __m["js/ui/dom.js"];
 const { LEVELS, DOMAINS } = __m["js/rules/framework.js"];
 const { TIMELINE_WEEKS } = __m["js/rules/workbook.js"];
@@ -4371,11 +4481,11 @@ function documentHtml(d, init) {
 
   return `<div class="idd">
   <div class="cover avoid">
-    <div class="top"><b style="font-size:9pt">Common Digital Platforms</b>
+    <div class="top"><b style="font-size:9pt">${esc(T.org)}</b>
       <div style="text-align:right;display:flex;flex-direction:column;gap:1.5mm;align-items:flex-end">${d.final ? pill('Final for approval', 'ok') : pill('Draft', 'dark')}<span style="font-size:8pt;color:rgba(255,255,255,.75)">${esc(d.ref)} · Version ${esc(d.version)}</span></div></div>
     <div style="margin-top:6mm;font-size:8.5pt;color:#66BEFF">CDP Learning Accelerator</div>
-    <div class="ttl"><span>${esc(d.platform)}</span><br>Design Document</div>
-    <p>Defines the learning solution for this initiative: who is affected, the proficiency each persona needs, how each persona learns and proves readiness, and exactly what the vendor builds.</p>
+    <div class="ttl"><span>${esc(d.platform)}</span><br>${esc(T.docTitle)}</div>
+    <p>${esc(T.coverIntro)}</p>
     <span class="bar"></span>
   </div>
 
@@ -4388,21 +4498,21 @@ function documentHtml(d, init) {
   </div>
 
 
-  ${sec('', 'At a glance', '', `<div class="cols avoid">
+  ${sec('', T.secGlanceTitle, '', `<div class="cols avoid">
       <div><b style="font-size:9pt">Business outcomes</b>${d.outcomes.length ? `<ol class="list">${each(d.outcomes, o => `<li>${esc(o)}</li>`)}</ol>` : `<p style="margin-top:1.5mm">${notSet}</p>`}
-        ${when(d.outcomes.length, `<p class="muted" style="margin-top:1.5mm">Success is evidenced against these outcomes; KPIs, baselines and targets are set in the Measure phase.</p>`)}</div>
+        ${when(d.outcomes.length, `<p class="muted" style="margin-top:1.5mm">${esc(T.outcomesNote)}</p>`)}</div>
       <div><b style="font-size:9pt">Critical processes</b>${d.processes.length ? `<ol class="list">${each(d.processes, o => `<li>${esc(o)}</li>`)}</ol>` : `<p style="margin-top:1.5mm">${notSet}</p>`}</div>
     </div>
     <table style="margin-top:4mm"><thead><tr><th>Persona</th><th>Level</th><th style="text-align:right">Activities</th><th style="text-align:right">Learning time</th><th style="text-align:right">Assessments</th><th>Recognition</th></tr></thead><tbody>
     ${each(d.personaRows, r => `<tr><td><b>${esc(r.title)}</b></td><td>${chip(r.prof)}</td><td style="text-align:right">${r.activities}</td><td style="text-align:right">${r.time ? esc(r.time) : '<span class="ns">Path not generated</span>'}</td><td style="text-align:right">${r.assess}</td><td>${esc(r.recognition || '—')}</td></tr>`)}</tbody></table>`, 'avoid')}
 
-  ${part('Part A', 'Learning design', 'For the learning team and approver')}
+  ${part(T.partALabel, T.partATitle, T.partASub)}
 
-  ${sec('01', 'Capability architecture', 'The proficiency each persona needs in each domain after go-live. The overall level sets their learning and assessment modes.',
+  ${sec('01', T.sec01Title, T.sec01Intro,
     `<table><thead><tr><th style="width:30%">Persona</th>${each(DOMAINS, x => `<th>${esc(x.header)}</th>`)}<th>Overall</th></tr></thead><tbody>
     ${each(d.capability, r => `<tr><td><b>${esc(r.persona)}</b></td>${each(r.levels, l => `<td>${chip(l)}</td>`)}<td>${chip(r.overall)}</td></tr>`)}</tbody></table>`)}
 
-  ${sec('02', 'How each persona learns and proves readiness', 'Learning modes are grouped by type. A dashed outline marks a mode outside the framework for that level; its decision is in the deviation register (A1).',
+  ${sec('02', T.sec02Title, T.sec02Intro,
     `<div class="pgrid">${each(d.learning, l => {
       const assess = d.assessment.filter(a => a.marks[d.personas.findIndex(p => p.title === l.persona)]);
       return `<div class="pcard"><div class="ph"><b style="font-size:10pt">${esc(l.persona)}</b>${chip(l.prof)}<span class="muted" style="margin-left:auto">${l.count} learning modes</span></div>
@@ -4411,9 +4521,9 @@ function documentHtml(d, init) {
       </div>`;
     })}</div>`)}
 
-  ${part('Part B', 'Vendor build brief', 'For the vendor')}
+  ${part(T.partBLabel, T.partBTitle, T.partBSub)}
 
-  ${sec('03', 'Assets to build', 'Every learning and assessment asset across all personas, in journey order. Build each once; "Personas" shows who takes it and "Activities" how many system activities it covers.',
+  ${sec('03', T.sec03Title, T.sec03Intro,
     d.assets.length ? `<table><thead><tr><th style="width:30%">Asset</th><th>Delivery</th><th>Personas</th><th style="text-align:right">Activities</th><th style="text-align:right">Time per learner</th></tr></thead><tbody>
     ${each(stepOrder, n => { const list = d.assets.filter(a => a.step === n); return `<tr class="grp"><td colspan="5">Step ${n} · ${esc(list[0].stepTitle)}</td></tr>${each(list, a => `<tr><td><b>${esc(a.name)}</b><br><span class="muted">${a.kind === 'assessment' ? `Assessment · ${esc(a.level)}` : a.kind === 'fixed' ? 'Journey asset · every persona' : 'Learning mode'}</span></td><td>${esc(a.where || '—')}</td><td>${esc(a.personas.join(', '))}</td><td style="text-align:right">${a.activities || '—'}</td><td style="text-align:right">${esc(a.time)}</td></tr>`)}`; })}</tbody></table>`
     : '<p class="muted">Generate the learning paths to list the assets.</p>')}
@@ -4429,32 +4539,32 @@ function documentHtml(d, init) {
       ${each(p.plan, x => `<tr><td>${esc(x.tx.name)}${x.above ? `<br>${pill('Above persona level, see A1', 'dev')}` : ''}</td><td>${esc(x.tx.workflow || '—')}</td><td>${chip(x.level)}</td><td>${esc(x.modes.join(', '))}</td><td>${esc(x.assess.map(k => k.split('|')[1]).join(', '))}</td></tr>`)}</tbody></table>
     </div>`) : ''}
 
-  ${part('Appendix', 'Reference and sign-off', 'Full detail behind Parts A and B')}
+  ${part(T.appendixLabel, T.appendixTitle, T.appendixSub)}
 
-  ${sec('A1', 'Deviation register', 'Every departure from the CDP Learning Framework, with its rationale and decision.',
+  ${sec('A1', T.secA1Title, T.secA1Intro,
     devN ? `<table><thead><tr><th>ID</th><th style="width:24%">Persona and item</th><th style="width:22%">Framework position</th><th style="width:28%">Rationale</th><th>Decision</th></tr></thead><tbody>
     ${each(d.deviations, x => `<tr><td>${pill(x.id, 'dev')}</td><td><b>${esc(x.persona)}</b><br>${esc(x.kind)}: ${esc(x.item)}</td><td class="muted">${esc(x.position)}</td><td>${x.rationale ? esc(x.rationale) : notSet}</td>
       <td>${x.decided ? `${pill('Accepted', 'ok')}<br><span class="muted">${esc(x.approver)}${x.date ? ', ' + esc(new Date(x.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' })) : ''}</span>` : pill('Decision pending', 'wait')}</td></tr>`)}</tbody></table>`
     : '<p class="muted">No deviations: every learning mode, assessment mode and activity fits each persona\'s proficiency.</p>')}
 
-  ${sec('A2', 'Learning mode matrix', '', `<table><thead><tr><th>Learning mode</th>${each(d.learning, l => `<th style="text-align:center">${esc(l.persona)}</th>`)}</tr></thead><tbody>
+  ${sec('A2', T.secA2Title, '', `<table><thead><tr><th>Learning mode</th>${each(d.learning, l => `<th style="text-align:center">${esc(l.persona)}</th>`)}</tr></thead><tbody>
     ${each(d.families, f => `<tr class="grp"><td colspan="${d.learning.length + 1}">${esc(f.name)}</td></tr>${each(f.modes, m => `<tr><td>${esc(m)}</td>${each(d.learning, l => { const c = l.cells.find(x => x.mode === m) || {};
       return `<td style="text-align:center">${c.dev ? `<span class="mk" style="background:#FBE1FB;color:#A02B93">!</span>` : (c.on ? '<span class="mk" style="background:#10213A;color:#fff">✓</span>' : '<span style="color:#C5CED8">–</span>')}</td>`; })}</tr>`)}`)}</tbody></table>`)}
 
-  ${sec('A3', 'Assessment and readiness evidence', 'Levels are cumulative: a persona at a higher level also completes the modes below it.',
+  ${sec('A3', T.secA3Title, T.secA3Intro,
     `<table><thead><tr><th>Assessment mode</th><th>Level</th><th style="width:30%">Readiness evidence</th><th>Source</th>${each(d.personas, p => `<th style="text-align:center">${esc(p.title)}</th>`)}</tr></thead><tbody>
     ${each(d.assessment, a => `<tr><td><b>${esc(a.mode)}</b></td><td>${chip(a.level)}</td><td>${esc(a.evidence)}</td><td class="muted">${esc(a.source)}</td>${each(a.marks, m => `<td style="text-align:center">${m ? '<span class="mk" style="background:#10213A;color:#fff">✓</span>' : '<span style="color:#C5CED8">–</span>'}</td>`)}</tr>`)}</tbody></table>`)}
 
-  ${sec('A4', 'Measurement hand-off', 'The readiness evidence feeds the Effectiveness Tracking Plan in the Measure phase.',
+  ${sec('A4', T.secA4Title, T.secA4Intro,
     `<div class="facts" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:0">${fact('Tracking owner', d.measure.owner)}${fact('Baseline captured by', d.measure.baseline)}${fact('First readiness review', d.measure.review)}</div>`, 'avoid')}
 
-  ${d.approvals ? sec('A5', 'Approval and sign-off', 'Gate approvals recorded in the CDP Learning Accelerator.', `<table><thead><tr><th>Gate</th><th>Submitted by</th><th>Decision</th><th>Comment</th></tr></thead><tbody>
+  ${d.approvals ? sec('A5', T.secA5Title, T.secA5Intro, `<table><thead><tr><th>Gate</th><th>Submitted by</th><th>Decision</th><th>Comment</th></tr></thead><tbody>
       ${each(d.approvals, x => `<tr><td><b>${esc(x.gate)}</b></td><td>${esc(x.submittedBy || '—')}<br><span class="muted">${esc(x.submittedAt || '')}</span></td>
         <td>${x.status === 'approved' ? `${pill('Approved', 'ok')}<br><span class="muted">${esc(x.decidedBy)}${esc(x.as)}, ${esc(x.decidedAt)}</span>` : pill(x.statusText, 'wait')}</td><td>${esc(x.comment || '')}</td></tr>`)}</tbody></table>
       <div class="sign" style="margin-top:4mm"><div><b style="font-size:8.5pt">Vendor acknowledgement</b><span class="k">Name and role</span><span></span><span class="k">Signature</span><span></span><span class="k">Date</span><span></span></div></div>`, 'avoid')
-    : sec('A5', 'Approval and sign-off', '', `<div class="sign">${each(['Prepared by', 'Reviewed by', 'Approved by', 'Vendor acknowledgement'], k => `<div><b style="font-size:8.5pt">${k}</b><span class="k">Name and role</span><span></span><span class="k">Signature</span><span></span><span class="k">Date</span><span></span></div>`)}</div>`, 'avoid')}
+    : sec('A5', T.secA5Title, '', `<div class="sign">${each(['Prepared by', 'Reviewed by', 'Approved by', 'Vendor acknowledgement'], k => `<div><b style="font-size:8.5pt">${k}</b><span class="k">Name and role</span><span></span><span class="k">Signature</span><span></span><span class="k">Date</span><span></span></div>`)}</div>`, 'avoid')}
 
-  <div class="foot"><span>Common Digital Platforms · ${esc(d.platform)} Design Document · ${esc(d.ref)}</span><span>Version ${esc(d.version)}</span></div>
+  <div class="foot"><span>${esc(T.org)} · ${esc(d.platform)} ${esc(T.docTitle)} · ${esc(d.ref)}</span><span>Version ${esc(d.version)}</span></div>
 </div>`;
 }
 
@@ -4781,7 +4891,7 @@ const PHASE_SCREENS = {
   assess: ['assess', 'evidence']
 };
 const SCREEN_GATE = { needs: 'needs', personas: 'personas', proficiency: 'proficiency', capability: 'capability', learning: 'learning', assess: 'assess', evidence: 'assessConfirmed', upload: 'upload', classify: 'classified', map: 'mapped', paths: 'reviewed', handoff: 'handoff' };
-const inFlow = screen => !['dash', 'ongoing', 'done', 'repo', 'admin', 'password', 'approvals'].includes(screen);
+const inFlow = screen => !['dash', 'ongoing', 'done', 'repo', 'admin', 'password', 'approvals', 'framework'].includes(screen);
 
 // Changing anything a path depends on clears that persona's review (or everyone's).
 const unreview = (init, persona) => ({ ...init, reviewed: persona ? { ...init.reviewed, [persona]: false } : {}, pathsConfirmed: false });
@@ -5166,7 +5276,7 @@ const BOOT = typeof performance !== 'undefined' ? performance.now() : 0;
 const TITLES = {
   dash: 'Home', ongoing: 'Ongoing Initiatives', done: 'Completed Initiatives', repo: 'Persona Profile',
   needs: 'Business Needs', personas: 'Persona Selection', proficiency: 'Proficiency Level', capability: 'Capability Architecture',
-  pathedit: 'Edit Learning Path', admin: 'Admin panel', password: 'Change password', approvals: 'Approvals',
+  pathedit: 'Edit Learning Path', admin: 'Admin panel', password: 'Change password', approvals: 'Approvals', framework: 'Framework content',
   learning: 'Learning Modes', assess: 'Assessment Modes', evidence: 'Readiness Evidence',
   upload: 'Upload Activities', classify: 'Content Type and Proficiency', map: 'Map Personas to Activities', paths: 'Learning Paths',
   handoff: 'Design Document Hand-off'
@@ -5175,6 +5285,7 @@ const TITLES = {
 const navItems = s => [
   ...NAV,
   ...(s.approvals && s.approvals.canApprove ? [{ id: 'approvals', label: 'Approvals', icon: 'check', badge: s.approvals.waiting }] : []),
+  ...(s.auth && s.auth.user && s.auth.user.role === 'admin' && s.features && s.features.contentEditor ? [{ id: 'framework', label: 'Framework content', icon: 'layers' }] : []),
   ...(s.auth && s.auth.user && s.auth.user.role === 'admin' ? [{ id: 'admin', label: 'Admin panel', icon: 'shield' }] : [])
 ];
 const badge = n => (n ? `<span class="nav-badge" aria-label="${n} waiting">${n}</span>` : '');
@@ -5196,7 +5307,7 @@ function mobileNav(s) {
 
 function topbar(s, init) {
   const flow = FLOW.some(f => f.screen === s.screen) || s.screen === 'pathedit';
-  const crumb = flow && init ? `${esc(init.needs.name || 'New initiative')} · ${esc(phaseOf(s.screen === 'pathedit' ? 'paths' : s.screen))} · ${esc(TITLES[s.screen] || '')}` : (s.screen === 'dash' ? 'CDP Learning Accelerator · Home' : ['admin', 'password'].includes(s.screen) ? 'Account' : s.screen === 'approvals' ? 'Approvals' : 'Initiatives');
+  const crumb = flow && init ? `${esc(init.needs.name || 'New initiative')} · ${esc(phaseOf(s.screen === 'pathedit' ? 'paths' : s.screen))} · ${esc(TITLES[s.screen] || '')}` : (s.screen === 'dash' ? 'CDP Learning Accelerator · Home' : ['admin', 'password', 'framework'].includes(s.screen) ? 'Account' : s.screen === 'approvals' ? 'Approvals' : 'Initiatives');
   return `<header class="topbar">
     <div class="topbar-left">
       ${when(s.screen !== 'dash', `<button class="btn ghost small" data-act="back" aria-label="Back to the previous page">${icon('back', 15)}<span>Back</span></button>`)}
@@ -6650,6 +6761,488 @@ const authChanges = {
 return { setSignedInHandler, loadAdmin, submits, authClicks, authChanges };
 })();
 
+// ---- js/engine/catalog.js ----
+__m["js/engine/catalog.js"] = (function () {
+// Framework content: the editable wording and inventories of the CDP Learning Framework, as one
+// "catalog" an admin can edit and publish in versions. The logic never changes: there are always
+// three levels, three questions per domain and the "first No sets the level" rule; personas keep
+// fixed keys; every level keeps at least one learning and one assessment mode in its default set.
+//
+// A catalog is a full snapshot:
+//   { schema, personas: [{ key, title, archetype, summary, definition, quote, roles, base?, retired }],
+//     levelQuestions: [3 strings], domains: [{ key, name, short, header }], levelNotes: { level: text },
+//     learningModes: [{ name, level, family, inDefault, retired }],
+//     assessmentModes: [{ name, level, evidence, source, inDefault, retired }],
+//     document: { key: text } }
+//
+// applyCatalog() writes a catalog into the shared rule lists in place (so every module sees it),
+// starting from the built-in framework each time; applyCatalog(null) restores the built-in one.
+const { PERSONAS, PROFILES } = __m["js/rules/personas.js"];
+const { LEVELS, LEVEL_QUESTIONS, DOMAINS, MODE_GROUPS, ASSESS_GROUPS, ASSESS_DEFAULT } = __m["js/rules/framework.js"];
+const { DOC_TEXT } = __m["js/rules/documentText.js"];
+const { MODE_FAMILIES } = __m["js/engine/document.js"];
+const { refreshModes } = __m["js/engine/modes.js"];
+const SCHEMA = 1;
+const FAMILIES = MODE_FAMILIES.map(f => f.short);
+const PERSONA_TEXT = ['title', 'archetype', 'summary', 'definition', 'quote', 'roles'];
+const LIMITS = { title: 80, archetype: 80, summary: 400, definition: 2000, quote: 600, roles: 400, name: 80, evidence: 200, source: 200, question: 300, doc: 1200 };
+
+const copy = x => JSON.parse(JSON.stringify(x));
+// The built-in framework, captured before anything is applied.
+const BUILT_IN = {
+  personas: copy(PERSONAS), profiles: copy(PROFILES), questions: copy(LEVEL_QUESTIONS), domains: copy(DOMAINS),
+  modeGroups: copy(MODE_GROUPS), assessGroups: copy(ASSESS_GROUPS), assessDefault: copy(ASSESS_DEFAULT),
+  families: copy(MODE_FAMILIES), doc: copy(DOC_TEXT)
+};
+const familyOf = mode => (BUILT_IN.families.find(f => f.modes.includes(mode)) || BUILT_IN.families[0]).short;
+
+// The built-in framework as a catalog: the starting point of the first draft.
+function builtInCatalog() {
+  return {
+    schema: SCHEMA,
+    personas: BUILT_IN.personas.map(key => ({ key, ...Object.fromEntries(PERSONA_TEXT.map(f => [f, BUILT_IN.profiles[key][f] || ''])), retired: false })),
+    levelQuestions: copy(BUILT_IN.questions),
+    domains: BUILT_IN.domains.map(d => ({ key: d.key, name: d.name, short: d.short, header: d.header })),
+    levelNotes: Object.fromEntries(BUILT_IN.modeGroups.map(g => [g.level, g.note || ''])),
+    learningModes: BUILT_IN.modeGroups.flatMap(g => g.modes.map(([name, inDefault]) => ({ name, level: g.level, family: familyOf(name), inDefault: !!inDefault, retired: false }))),
+    assessmentModes: BUILT_IN.assessGroups.flatMap(g => g.modes.map(([name, evidence, source]) => ({ name, level: g.level, evidence, source, inDefault: (BUILT_IN.assessDefault[g.level] || []).includes(name), retired: false }))),
+    document: copy(BUILT_IN.doc)
+  };
+}
+
+const str = v => (typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim() : '');
+
+// Problems that would break the framework's logic or the screens; empty when the catalog is usable.
+function catalogProblems(c) {
+  const p = [];
+  if (!c || typeof c !== 'object') return ['The content is missing.'];
+  const builtKeys = new Set(BUILT_IN.personas);
+  // Personas
+  const personas = Array.isArray(c.personas) ? c.personas : [];
+  const keys = new Set();
+  personas.forEach((x, i) => {
+    const where = `Persona ${i + 1}`;
+    if (!x || !/^[A-Za-z][A-Za-z0-9 &'-]{1,40}$/.test(x.key || '')) p.push(`${where}: the internal key is not valid.`);
+    else if (keys.has(x.key)) p.push(`${where}: the key "${x.key}" is used twice.`);
+    else keys.add(x.key);
+    if (!str(x && x.title)) p.push(`${where}: enter a name.`);
+    if (x && !builtKeys.has(x.key) && !builtKeys.has(x.base)) p.push(`${where} (${str(x.title) || x.key}): choose an existing persona to start from.`);
+    PERSONA_TEXT.forEach(f => { if (x && typeof x[f] === 'string' && x[f].length > LIMITS[f]) p.push(`${where}: "${f}" is longer than ${LIMITS[f]} characters.`); });
+  });
+  BUILT_IN.personas.forEach(k => { if (!keys.has(k)) p.push(`The built-in persona "${BUILT_IN.profiles[k].title}" cannot be deleted; retire it instead.`); });
+  if (!personas.some(x => x && !x.retired)) p.push('Keep at least one persona that is not retired.');
+  // Proficiency wording
+  if (!Array.isArray(c.levelQuestions) || c.levelQuestions.length !== 3 || c.levelQuestions.some(q => !str(q) || q.length > LIMITS.question)) p.push('The three proficiency questions must each have wording (up to 300 characters).');
+  const doms = Array.isArray(c.domains) ? c.domains : [];
+  if (doms.length !== BUILT_IN.domains.length || BUILT_IN.domains.some((d, i) => !doms[i] || doms[i].key !== d.key)) p.push('The four capability domains cannot be added, removed or reordered.');
+  doms.forEach(d => { if (!str(d && d.name) || !str(d && d.header) || !str(d && d.short)) p.push(`Capability domain "${(d && d.key) || '?'}": every name must be filled in.`); });
+  // Modes
+  const checkModes = (list, label, extra) => {
+    const names = new Set();
+    (Array.isArray(list) ? list : []).forEach((m, i) => {
+      const where = `${label} ${i + 1}`;
+      if (!m || !str(m.name)) { p.push(`${where}: enter a name.`); return; }
+      if (m.name.length > LIMITS.name) p.push(`${where}: the name is longer than ${LIMITS.name} characters.`);
+      const id = m.level + '|' + m.name.toLowerCase();
+      if (names.has(id)) p.push(`${label} "${m.name}" appears twice at ${m.level}.`);
+      names.add(id);
+      if (!LEVELS.includes(m.level)) p.push(`${label} "${m.name}": choose a level.`);
+      extra(m);
+    });
+    LEVELS.forEach(l => {
+      if (!(list || []).some(m => m && m.level === l && !m.retired)) p.push(`Keep at least one ${label.toLowerCase()} at ${l}.`);
+      if (!(list || []).some(m => m && m.level === l && !m.retired && m.inDefault)) p.push(`Keep at least one ${label.toLowerCase()} at ${l} in the default set.`);
+    });
+  };
+  checkModes(c.learningModes, 'Learning mode', m => { if (!FAMILIES.includes(m.family)) p.push(`Learning mode "${m.name}": choose a type (${FAMILIES.join(', ')}).`); });
+  // A mode may sit at more than one level (the built-in framework does this), but keeps one type.
+  const fam = {};
+  (c.learningModes || []).forEach(m => { if (m && m.name) { const k = m.name.toLowerCase(); if (fam[k] && fam[k] !== m.family) p.push(`Learning mode "${m.name}" has a different type at different levels.`); fam[k] = m.family; } });
+  checkModes(c.assessmentModes, 'Assessment mode', m => { if ((m.evidence || '').length > LIMITS.evidence || (m.source || '').length > LIMITS.source) p.push(`Assessment mode "${m.name}": evidence and source are limited to 200 characters.`); });
+  // Document
+  const doc = c.document || {};
+  Object.keys(BUILT_IN.doc).forEach(k => {
+    if (typeof doc[k] !== 'string') return;
+    if (doc[k].length > LIMITS.doc) p.push(`Design Document text "${k}" is longer than ${LIMITS.doc} characters.`);
+    if (!str(doc[k]) && /Title$|^org$|^docTitle$/.test(k)) p.push(`Design Document text "${k}" cannot be empty.`);
+  });
+  return p;
+}
+
+// Writes a catalog into the shared rule lists (or restores the built-in framework for null).
+function applyCatalog(c) {
+  const b = copy(BUILT_IN);
+  // Reset to built-in
+  PERSONAS.splice(0, PERSONAS.length, ...b.personas);
+  Object.keys(PROFILES).forEach(k => delete PROFILES[k]); Object.assign(PROFILES, b.profiles);
+  LEVEL_QUESTIONS.splice(0, LEVEL_QUESTIONS.length, ...b.questions);
+  DOMAINS.splice(0, DOMAINS.length, ...b.domains);
+  MODE_GROUPS.splice(0, MODE_GROUPS.length, ...b.modeGroups);
+  ASSESS_GROUPS.splice(0, ASSESS_GROUPS.length, ...b.assessGroups);
+  Object.keys(ASSESS_DEFAULT).forEach(k => delete ASSESS_DEFAULT[k]); Object.assign(ASSESS_DEFAULT, b.assessDefault);
+  MODE_FAMILIES.forEach((f, i) => { f.modes = b.families[i].modes; });
+  Object.keys(DOC_TEXT).forEach(k => delete DOC_TEXT[k]); Object.assign(DOC_TEXT, b.doc);
+  if (c) {
+    // Personas: retired ones stay known (old initiatives) but leave the selection list.
+    let n = Object.keys(PROFILES).length;
+    c.personas.forEach(x => {
+      if (!PROFILES[x.key]) { n++; PROFILES[x.key] = { ...copy(b.profiles[x.base]), code: 'PR-' + String(n).padStart(2, '0') }; }
+      PERSONA_TEXT.forEach(f => { if (typeof x[f] === 'string' && x[f].trim()) PROFILES[x.key][f] = x[f].trim(); });
+    });
+    PERSONAS.splice(0, PERSONAS.length, ...c.personas.filter(x => !x.retired).map(x => x.key));
+    LEVEL_QUESTIONS.splice(0, 3, ...c.levelQuestions.map(str));
+    c.domains.forEach((d, i) => Object.assign(DOMAINS[i], { name: str(d.name), short: str(d.short), header: str(d.header) }));
+    // Modes: retired ones leave the framework in this version.
+    MODE_GROUPS.splice(0, MODE_GROUPS.length, ...LEVELS.map(level => ({ level, note: str((c.levelNotes || {})[level]), modes: c.learningModes.filter(m => m.level === level && !m.retired).map(m => [str(m.name), !!m.inDefault]) })));
+    ASSESS_GROUPS.splice(0, ASSESS_GROUPS.length, ...LEVELS.map(level => ({ level, modes: c.assessmentModes.filter(m => m.level === level && !m.retired).map(m => [str(m.name), str(m.evidence), str(m.source)]) })));
+    Object.keys(ASSESS_DEFAULT).forEach(k => delete ASSESS_DEFAULT[k]);
+    LEVELS.forEach(level => { ASSESS_DEFAULT[level] = c.assessmentModes.filter(m => m.level === level && !m.retired && m.inDefault).map(m => str(m.name)); });
+    MODE_FAMILIES.forEach(f => { f.modes = [...new Set(c.learningModes.filter(m => !m.retired && m.family === f.short).map(m => str(m.name)))]; });
+    Object.entries(c.document || {}).forEach(([k, v]) => { if (k in DOC_TEXT && typeof v === 'string' && v.trim()) DOC_TEXT[k] = v.trim(); });
+  }
+  refreshModes();
+}
+
+// Compares values regardless of key order (the database may store object keys in another order).
+const same = (x, y) => stable(x) === stable(y);
+function stable(v) {
+  if (Array.isArray(v)) return '[' + v.map(stable).join(',') + ']';
+  if (v && typeof v === 'object') return '{' + Object.keys(v).filter(k => v[k] !== undefined).sort().map(k => JSON.stringify(k) + ':' + stable(v[k])).join(',') + '}';
+  return JSON.stringify(v === undefined ? null : v);
+}
+
+// What changed between two catalogs, as short lines for the editor and the activity log.
+function catalogChanges(from, to) {
+  const out = [];
+  const a = from || builtInCatalog(), b = to;
+  const byKey = list => Object.fromEntries((list || []).map(x => [x.key, x]));
+  const pa = byKey(a.personas), pb = byKey(b.personas);
+  b.personas.forEach(x => {
+    if (!pa[x.key]) out.push(`Persona added: ${x.title}`);
+    else {
+      if (!pa[x.key].retired && x.retired) out.push(`Persona retired: ${x.title}`);
+      if (pa[x.key].retired && !x.retired) out.push(`Persona restored: ${x.title}`);
+      const f = PERSONA_TEXT.filter(k => (pa[x.key][k] || '') !== (x[k] || ''));
+      if (f.length) out.push(`Persona "${x.title}": ${f.join(', ')} changed`);
+    }
+  });
+  if (!same(a.levelQuestions, b.levelQuestions)) out.push('Proficiency question wording changed');
+  if (!same(a.domains, b.domains)) out.push('Capability domain names changed');
+  if (!same(a.levelNotes, b.levelNotes)) out.push('Level descriptions changed');
+  const modeDiff = (la, lb, label) => {
+    const id = m => m.level + '|' + m.name;
+    const ma = Object.fromEntries((la || []).map(m => [id(m), m])), mb = Object.fromEntries((lb || []).map(m => [id(m), m]));
+    (lb || []).forEach(m => {
+      const o = ma[id(m)];
+      if (!o) out.push(`${label} added: ${m.name} (${m.level})`);
+      else if (!o.retired && m.retired) out.push(`${label} retired: ${m.name}`);
+      else if (o.retired && !m.retired) out.push(`${label} restored: ${m.name}`);
+      else if (!same(o, m)) out.push(`${label} changed: ${m.name}`);
+    });
+    (la || []).forEach(m => { if (!mb[id(m)]) out.push(`${label} removed: ${m.name}`); });
+  };
+  modeDiff(a.learningModes, b.learningModes, 'Learning mode');
+  modeDiff(a.assessmentModes, b.assessmentModes, 'Assessment mode');
+  const da = a.document || {}, db = b.document || {};
+  const docChanged = Object.keys(db).filter(k => (da[k] || '') !== (db[k] || ''));
+  if (docChanged.length) out.push(`Design Document text changed (${docChanged.length} field${docChanged.length === 1 ? '' : 's'})`);
+  return out;
+}
+
+return { SCHEMA, FAMILIES, PERSONA_TEXT, builtInCatalog, catalogProblems, applyCatalog, catalogChanges };
+})();
+
+// ---- js/ui/views/framework.js ----
+__m["js/ui/views/framework.js"] = (function () {
+// Framework content editor (admins, content editor switched on). Edits a shared draft of the
+// framework's wording and inventories; publishing makes a new version for new initiatives.
+const { esc, icon, each, when } = __m["js/ui/dom.js"];
+const { LEVELS } = __m["js/rules/framework.js"];
+const { DOC_TEXT_LABELS } = __m["js/rules/documentText.js"];
+const { builtInCatalog, FAMILIES } = __m["js/engine/catalog.js"];
+const TABS = [['personas', 'Personas'], ['proficiency', 'Proficiency'], ['learning', 'Learning modes'], ['assessment', 'Assessment modes'], ['document', 'Design Document'], ['versions', 'Versions']];
+const BUILT = builtInCatalog();
+const fmt = d => (d ? new Date(d).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
+const inp = (path, value, { label, id, max = 200, ph = '' } = {}) => `<div class="field">${label ? `<label for="${id}">${label}</label>` : ''}<input class="input" id="${id}" value="${esc(value || '')}" maxlength="${max}" placeholder="${esc(ph)}" data-inp="fx" data-path="${path}"></div>`;
+const area = (path, value, { label, id, max = 1200, rows = 3, ph = '' } = {}) => `<div class="field">${label ? `<label for="${id}">${label}</label>` : ''}<textarea class="textarea" id="${id}" rows="${rows}" maxlength="${max}" placeholder="${esc(ph)}" data-inp="fx" data-path="${path}">${esc(value || '')}</textarea></div>`;
+const box = (path, checked, label, extra = '') => `<label class="perm-check"><input class="check" type="checkbox" ${checked ? 'checked' : ''} data-chg="fx" data-path="${path}" ${extra}> ${label}</label>`;
+
+function personasTab(d, pub) {
+  const builtKeys = new Set(BUILT.personas.map(p => p.key));
+  return `<p class="small">Edit how each persona is described. Personas keep a fixed internal key, so initiatives that use them are not affected. Retire a persona to remove it from new selections; it stays on initiatives that already use it.</p>
+    ${each(d.personas, (p, i) => `<details class="card fx-item" ${i === 0 ? 'open' : ''}><summary class="row between"><span><b style="font-weight:500">${esc(p.title || p.key)}</b> <span class="tiny">${p.key !== p.title ? `Key: ${esc(p.key)}` : ''}${builtKeys.has(p.key) ? '' : `${p.key !== p.title ? ' · ' : ''}added`}</span></span>${p.retired ? '<span class="chip soft">Retired</span>' : ''}</summary>
+      <div class="grid2">${inp(`personas.${i}.title`, p.title, { label: 'Name', id: `fp-t-${i}`, max: 80 })}${inp(`personas.${i}.archetype`, p.archetype, { label: 'Archetype', id: `fp-a-${i}`, max: 80 })}</div>
+      ${area(`personas.${i}.summary`, p.summary, { label: 'Summary (shown on cards)', id: `fp-s-${i}`, max: 400, rows: 2 })}
+      ${area(`personas.${i}.definition`, p.definition, { label: 'Definition', id: `fp-d-${i}`, max: 2000, rows: 4 })}
+      <div class="grid2">${area(`personas.${i}.quote`, p.quote, { label: 'Quote', id: `fp-q-${i}`, max: 600, rows: 2 })}${area(`personas.${i}.roles`, p.roles, { label: 'Typical roles', id: `fp-r-${i}`, max: 400, rows: 2 })}</div>
+      ${box(`personas.${i}.retired`, p.retired, 'Retired (not offered for new selections)')}
+    </details>`)}
+    <form class="card fx-add" data-submit="fx-add-persona" novalidate><h3 class="h3">Add a persona</h3>
+      <p class="small">A new persona starts as a copy of an existing one, including its capability statements and baseline level, then takes the name and summary you give it.</p>
+      <div class="grid2"><div class="field"><label for="fx-np-title">Name</label><input class="input" id="fx-np-title" name="title" maxlength="80" required placeholder="For example, Field Inspector"></div>
+        <div class="field"><label for="fx-np-base">Start from</label><select class="select" id="fx-np-base" name="base">${each(BUILT.personas, p => `<option value="${esc(p.key)}">${esc((pub.personas.find(x => x.key === p.key) || p).title)}</option>`)}</select></div></div>
+      ${'<div class="field"><label for="fx-np-sum">Summary</label><textarea class="textarea" id="fx-np-sum" name="summary" rows="2" maxlength="400"></textarea></div>'}
+      <div><button class="btn small" type="submit">Add persona</button></div></form>`;
+}
+
+function proficiencyTab(d) {
+  return `<p class="small">The wording people see when setting proficiency. The logic stays fixed: three levels (Essential, Proficient, Advanced), three yes/no questions per capability domain, and the first "No" sets the domain's level.</p>
+    <div class="card"><h3 class="h3">The three questions</h3>${each(d.levelQuestions, (q, i) => area(`levelQuestions.${i}`, q, { label: `Question ${i + 1}${['', ' (a No sets Essential)', ' (a No sets Proficient; Yes to all sets Advanced)'][i]}`, id: `fq-${i}`, max: 300, rows: 2 }))}</div>
+    <div class="card"><h3 class="h3">Capability domains</h3><div class="table-wrap"><table class="data"><thead><tr><th>Domain</th><th>Name</th><th>Short name</th><th>Column heading</th></tr></thead><tbody>
+      ${each(d.domains, (x, i) => `<tr><td class="small">${esc(BUILT.domains[i].name)}</td><td>${inp(`domains.${i}.name`, x.name, { id: `fd-n-${i}`, max: 60 })}</td><td>${inp(`domains.${i}.short`, x.short, { id: `fd-s-${i}`, max: 40 })}</td><td>${inp(`domains.${i}.header`, x.header, { id: `fd-h-${i}`, max: 60 })}</td></tr>`)}</tbody></table></div></div>
+    <div class="card"><h3 class="h3">Level descriptions</h3><p class="small">Shown above each level's learning modes.</p>${each(LEVELS, l => area(`levelNotes.${l}`, d.levelNotes[l], { label: l, id: `fl-${l}`, max: 300, rows: 2 }))}</div>`;
+}
+
+function modesTab(d, kind, pub) {
+  const list = kind === 'learning' ? d.learningModes : d.assessmentModes, key = kind === 'learning' ? 'learningModes' : 'assessmentModes';
+  const inPub = new Set((kind === 'learning' ? pub.learningModes : pub.assessmentModes).map(m => m.level + '|' + m.name));
+  return `<p class="small">${kind === 'learning' ? 'Each level includes the modes of the levels below it. "Default set" modes are pre-selected for personas at that level.' : 'Each level needs at least one assessment mode in the default set, because every level up to a persona\'s must be assessed.'} Retiring a mode removes it from new selections; an initiative moved onto this version that still uses it sees it marked as outside the framework. Renaming a mode counts as a new mode for initiatives moved onto this version.</p>
+    ${each(LEVELS, level => {
+      const rows = list.map((m, i) => [m, i]).filter(([m]) => m.level === level);
+      return `<div class="card"><div class="row between"><h3 class="h3">${level}</h3><button class="btn small ghost" data-act="fx-add-mode" data-kind="${kind}" data-level="${level}">+ Add ${kind === 'learning' ? 'learning' : 'assessment'} mode</button></div>
+        <div class="table-wrap"><table class="data"><thead><tr><th style="min-width:200px">Name</th>${kind === 'learning' ? '<th>Type</th>' : '<th style="min-width:180px">Evidence</th><th style="min-width:160px">Source</th>'}<th>Default set</th><th>Retired</th><th></th></tr></thead><tbody>
+        ${each(rows, ([m, i]) => `<tr class="${m.retired ? 'fx-retired' : ''}"><td>${inp(`${key}.${i}.name`, m.name, { id: `fm-${kind}-${i}`, max: 80 })}</td>
+          ${kind === 'learning' ? `<td><select class="select" data-chg="fx" data-path="${key}.${i}.family" aria-label="Type">${each(FAMILIES, f => `<option ${m.family === f ? 'selected' : ''}>${f}</option>`)}</select></td>`
+            : `<td>${inp(`${key}.${i}.evidence`, m.evidence, { id: `fe-${i}`, max: 200 })}</td><td>${inp(`${key}.${i}.source`, m.source, { id: `fs-${i}`, max: 200 })}</td>`}
+          <td>${box(`${key}.${i}.inDefault`, m.inDefault, '<span class="sr">Default set</span>')}</td><td>${box(`${key}.${i}.retired`, m.retired, '<span class="sr">Retired</span>')}</td>
+          <td>${inPub.has(m.level + '|' + m.name) ? '' : `<button class="link small" data-act="fx-remove-mode" data-key="${key}" data-i="${i}">Remove</button>`}</td></tr>`)}</tbody></table></div></div>`;
+    })}`;
+}
+
+function documentTab(d) {
+  return `<p class="small">The fixed wording of the Design Document. Its calculated content (personas, paths, timings, deviations) always comes from the initiative. Leave a field empty to use the built-in wording shown in grey.</p>
+    <div class="card">${each(Object.keys(DOC_TEXT_LABELS), k => area(`document.${k}`, d.document[k] === BUILT.document[k] ? '' : d.document[k], { label: esc(DOC_TEXT_LABELS[k]), id: `fdoc-${k}`, max: 1200, rows: (BUILT.document[k] || '').length > 90 ? 3 : 1, ph: BUILT.document[k] }))}</div>`;
+}
+
+function versionsTab(s, st) {
+  const older = s.inits.filter(i => (Number(i.catalogVersion) || 0) !== st.currentVersion);
+  return `<div class="card"><h3 class="h3">Published versions</h3><p class="small">New initiatives start on the current version (${st.currentVersion}). Initiatives keep the version they started on until you move them. Restoring publishes an earlier version again as a new version.</p>
+    <div class="table-wrap"><table class="data" style="min-width:760px"><thead><tr><th>Version</th><th>Published</th><th>What changed</th><th>Initiatives</th><th class="num"></th></tr></thead><tbody>
+    ${each(st.versions, v => `<tr><td><b>${v.version}</b>${v.version === st.currentVersion ? ' <span class="chip info">Current</span>' : ''}</td>
+      <td class="small">${v.publishedBy ? `${esc(v.publishedBy)}<br><span class="tiny">${esc(fmt(v.publishedAt))}</span>` : 'Built in'}</td>
+      <td class="tiny" style="max-width:380px">${esc(v.note || '')}${v.changes.length ? `<br>${each(v.changes.slice(0, 6), c => `${esc(c)}<br>`)}${v.changes.length > 6 ? `and ${v.changes.length - 6} more` : ''}` : ''}</td>
+      <td class="small">${st.usage[v.version] || 0}</td>
+      <td class="num">${v.version !== st.currentVersion ? `<button class="btn small ghost" data-act="fx-restore" data-v="${v.version}">Restore</button>` : ''}</td></tr>`)}</tbody></table></div></div>
+    <div class="card"><h3 class="h3">Initiatives on earlier versions</h3>
+    ${older.length ? `<p class="small">Moving an initiative onto version ${st.currentVersion} changes the personas, modes and wording it uses. Review it afterwards: choices that are no longer in the framework show as deviations.</p>
+      <div class="table-wrap"><table class="data"><thead><tr><th>Initiative</th><th>Version</th><th class="num"></th></tr></thead><tbody>
+      ${each(older, i => `<tr><td>${esc(i.needs.name || 'Untitled initiative')}</td><td class="small">${Number(i.catalogVersion) || 0}</td><td class="num"><button class="btn small ghost" data-act="fx-move" data-id="${esc(i.id)}">Move to version ${st.currentVersion}</button></td></tr>`)}</tbody></table></div>`
+      : '<p class="small">Every initiative is on the current version.</p>'}</div>`;
+}
+
+function frameworkView(s) {
+  const fx = s.fx || {};
+  if (!fx.st) return '<div class="empty"><span class="spinner"></span><span class="small">Loading framework content…</span></div>';
+  const st = fx.st, d = fx.draft, tab = fx.tab || 'personas';
+  const hasDraft = !!st.draft || fx.dirty;
+  const problems = fx.problems || st.draftProblems || [];
+  return `<section class="stack" style="gap:18px">
+    <div class="stack" style="gap:6px"><h2 style="font-size:22px">Framework content</h2>
+      <p class="lead">Edit the wording and inventories of the CDP Learning Framework. Changes go into a shared draft; publishing makes a new version that new initiatives start on. The framework's logic never changes.</p></div>
+    <div class="card fx-bar ${hasDraft ? 'has-draft' : ''}">
+      <div class="row between" style="gap:12px;flex-wrap:wrap">
+        <div class="stack" style="gap:2px"><b style="font-weight:500">Current version: ${st.currentVersion}${st.currentVersion === 0 ? ' (built in)' : ''}</b>
+          <span class="small">${fx.dirty ? 'Unsaved changes in your draft.' : st.draft ? `Draft saved by ${esc(st.draftBy || '')} on ${esc(fmt(st.draftAt))}.` : 'No draft. Edit anything below to start one.'}</span></div>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <button class="btn small ghost" data-act="fx-save" ${fx.dirty && !fx.busy ? '' : 'disabled'}>Save draft</button>
+          ${when(hasDraft, `<button class="btn small ghost" data-act="fx-discard" ${fx.busy ? 'disabled' : ''}>Discard draft</button>`)}
+        </div>
+      </div>
+      ${when(st.draftChanges.length && !fx.dirty, () => `<div class="small"><b style="font-weight:500">In the draft:</b> ${each(st.draftChanges.slice(0, 8), c => `${esc(c)}; `)}${st.draftChanges.length > 8 ? `and ${st.draftChanges.length - 8} more.` : ''}</div>`)}
+      ${when(problems.length, () => `<div class="notice warn" role="alert">${icon('alert', 16, '#F5A3F5')}<span><b>Fix before publishing:</b><br>${each(problems.slice(0, 8), x => `${esc(x)}<br>`)}</span></div>`)}
+      ${when(st.draft && !fx.dirty && !problems.length && st.draftChanges.length, `<form class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end" data-submit="fx-publish" novalidate>
+        <div class="field" style="flex:1 1 280px"><label for="fx-note">What changed and why <span class="tiny">(shown in the version history)</span></label><input class="input" id="fx-note" name="note" maxlength="500" placeholder="For example, Adds video walkthroughs for Essential users"></div>
+        <button class="btn small" type="submit" ${fx.busy ? 'disabled' : ''}>${icon('check', 14)} Publish as version ${st.currentVersion + 1}</button></form>`)}
+    </div>
+    <div class="tabs" role="tablist" aria-label="Framework content">${each(TABS, ([k, l]) => `<button class="tab" role="tab" aria-selected="${tab === k}" data-act="fx-tab" data-tab="${k}">${l}</button>`)}</div>
+    <div class="stack" style="gap:14px">${
+      tab === 'personas' ? personasTab(d, st.published) : tab === 'proficiency' ? proficiencyTab(d) : tab === 'learning' ? modesTab(d, 'learning', st.published)
+      : tab === 'assessment' ? modesTab(d, 'assessment', st.published) : tab === 'document' ? documentTab(d) : versionsTab(s, st)}</div>
+  </section>`;
+}
+
+return { frameworkView };
+})();
+
+// ---- js/services/framework.js ----
+__m["js/services/framework.js"] = (function () {
+// Framework content editor: calls to the web server (admins only).
+const { api } = __m["js/services/session.js"];
+const frameworkApi = {
+  state: () => api('GET', '/api/admin/framework'),
+  saveDraft: content => api('PUT', '/api/admin/framework/draft', { content }),
+  discardDraft: () => api('DELETE', '/api/admin/framework/draft'),
+  publish: note => api('POST', '/api/admin/framework/publish', { note }),
+  restore: version => api('POST', `/api/admin/framework/versions/${encodeURIComponent(version)}/restore`, {})
+};
+
+return { frameworkApi };
+})();
+
+// ---- js/ui/catalogRuntime.js ----
+__m["js/ui/catalogRuntime.js"] = (function () {
+// Which framework version is in force on screen. New initiatives start on the latest published
+// version; an initiative keeps the version it started on (init.catalogVersion; none means the
+// built-in framework, version 0) until an admin moves it. Only with the content editor switched on.
+const { state, render } = __m["js/ui/store.js"];
+const { api } = __m["js/services/session.js"];
+const { applyCatalog } = __m["js/engine/catalog.js"];
+const cache = { 0: null };          // version -> content (null = built-in)
+const loading = new Set();
+let applied = 0;
+
+const catalogOn = () => !!(state.features && state.features.contentEditor);
+
+// Loads the latest published version and applies it (before initiatives are read).
+async function loadCurrentCatalog() {
+  if (!catalogOn()) return;
+  try {
+    const cur = await api('GET', '/api/framework/current');
+    cache[cur.version] = cur.content;
+    state.catalog = { current: cur.version };
+    applyCatalog(cur.content); applied = cur.version;
+  } catch (e) { state.catalog = { current: 0 }; }
+}
+// After publishing: the new version becomes the one new initiatives start on.
+function setCurrentCatalog(version, content) {
+  cache[version] = content;
+  state.catalog = { current: version };
+}
+
+// The version a screen should show: the open initiative's, otherwise the latest.
+function wanted() {
+  const init = state.inits.find(i => i.id === state.activeId) || (state.draft && state.draft.id === state.activeId ? state.draft : null);
+  if (init) return Number(init.catalogVersion) || 0;
+  return (state.catalog && state.catalog.current) || 0;
+}
+// Called before every paint: applies the right version, fetching it once if needed.
+function syncCatalog() {
+  if (!catalogOn() || !state.catalog) return;
+  const v = wanted();
+  if (v === applied) return;
+  if (v in cache) { applyCatalog(cache[v]); applied = v; return; }
+  if (loading.has(v)) return;
+  loading.add(v);
+  api('GET', '/api/framework/versions/' + v)
+    .then(r => { cache[v] = r.content; })
+    .catch(() => { cache[v] = cache[state.catalog.current] ?? null; })
+    .finally(() => { loading.delete(v); render(); });
+}
+const appliedVersion = () => applied;
+
+return { catalogOn, loadCurrentCatalog, setCurrentCatalog, syncCatalog, appliedVersion };
+})();
+
+// ---- js/ui/frameworkActions.js ----
+__m["js/ui/frameworkActions.js"] = (function () {
+// Actions for the framework content editor.
+const { state, render, say, updateById } = __m["js/ui/store.js"];
+const { frameworkApi } = __m["js/services/framework.js"];
+const { builtInCatalog, catalogProblems, FAMILIES, PERSONA_TEXT } = __m["js/engine/catalog.js"];
+const { setCurrentCatalog } = __m["js/ui/catalogRuntime.js"];
+const BUILT = builtInCatalog();
+const copy = x => JSON.parse(JSON.stringify(x));
+const setFx = patch => { state.fx = { ...state.fx, ...patch }; render(); };
+
+function fromServer(st, extra = {}) {
+  state.fx = { ...state.fx, st, draft: copy(st.draft || st.published), dirty: false, problems: null, confirmDiscard: false, busy: false, ...extra };
+}
+async function loadFramework() {
+  try { fromServer(await frameworkApi.state()); } catch (e) { say(e.message); }
+  render();
+}
+
+function setPath(obj, path, value) {
+  const parts = path.split('.');
+  let o = obj;
+  for (let i = 0; i < parts.length - 1; i++) { o = o[/^\d+$/.test(parts[i]) ? Number(parts[i]) : parts[i]]; if (o == null) return; }
+  o[parts[parts.length - 1]] = value;
+}
+// Marks the draft as changed; true when the screen needs redrawing (first change, or the list of
+// problems changed), so typing does not redraw on every key.
+function edited() {
+  const first = !state.fx.dirty, before = JSON.stringify(state.fx.problems || []);
+  state.fx.dirty = true; state.fx.confirmDiscard = false;
+  state.fx.problems = catalogProblems(state.fx.draft);
+  return first || before !== JSON.stringify(state.fx.problems);
+}
+function published() {
+  setCurrentCatalog(state.fx.st.currentVersion, state.fx.st.currentVersion === 0 ? null : state.fx.st.published);
+}
+
+const frameworkInputs = {
+  fx: el => {
+    let value = el.value;
+    // An emptied document field falls back to the built-in wording.
+    if (el.dataset.path.startsWith('document.') && !value.trim()) value = BUILT.document[el.dataset.path.slice(9)] || '';
+    setPath(state.fx.draft, el.dataset.path, value);
+    if (edited()) render();
+  }
+};
+const frameworkChanges = {
+  fx: el => { setPath(state.fx.draft, el.dataset.path, el.type === 'checkbox' ? el.checked : el.value); edited(); render(); }
+};
+
+const frameworkClicks = {
+  'fx-tab': el => setFx({ tab: el.dataset.tab }),
+  'fx-save': async () => {
+    setFx({ busy: true });
+    try { fromServer(await frameworkApi.saveDraft(state.fx.draft)); say(state.fx.st.draftProblems.length ? 'Draft saved. Fix the problems listed before publishing.' : 'Draft saved.'); }
+    catch (e) { setFx({ busy: false }); say(e.message); return; }
+    render();
+  },
+  'fx-discard': async () => {
+    if (!state.fx.confirmDiscard) { setFx({ confirmDiscard: true }); say('Click "Discard draft" again to throw away the draft.'); return; }
+    try { fromServer(await frameworkApi.discardDraft()); say('Draft discarded.'); } catch (e) { say(e.message); }
+    render();
+  },
+  'fx-restore': async el => {
+    try { fromServer(await frameworkApi.restore(el.dataset.v)); published(); say(`Version ${el.dataset.v} published again as version ${state.fx.st.currentVersion}.`); } catch (e) { say(e.message); }
+    render();
+  },
+  'fx-add-mode': el => {
+    const learning = el.dataset.kind === 'learning';
+    const row = learning ? { name: '', level: el.dataset.level, family: FAMILIES[0], inDefault: false, retired: false } : { name: '', level: el.dataset.level, evidence: '', source: '', inDefault: false, retired: false };
+    state.fx.draft[learning ? 'learningModes' : 'assessmentModes'].push(row);
+    edited(); render();
+    const n = state.fx.draft[learning ? 'learningModes' : 'assessmentModes'].length - 1;
+    document.getElementById(`fm-${el.dataset.kind}-${n}`)?.focus();
+  },
+  'fx-remove-mode': el => { state.fx.draft[el.dataset.key].splice(Number(el.dataset.i), 1); edited(); render(); },
+  'fx-move': el => {
+    const v = state.fx.st.currentVersion;
+    if (updateById(el.dataset.id, i => ({ ...i, catalogVersion: v }))) say(`Moved to version ${v}. Open it to review its personas and modes.`);
+  }
+};
+
+const frameworkSubmits = {
+  'fx-publish': async f => {
+    setFx({ busy: true });
+    try {
+      fromServer(await frameworkApi.publish(f.elements.note.value));
+      published();
+      say(`Published version ${state.fx.st.currentVersion}. New initiatives start on it.`);
+    } catch (e) { setFx({ busy: false }); say(e.message); return; }
+    render();
+  },
+  'fx-add-persona': f => {
+    const title = f.elements.title.value.trim(), base = f.elements.base.value;
+    if (!title) { say('Enter a name for the new persona.'); return; }
+    let key = title.replace(/[^A-Za-z0-9 &'-]/g, '').trim().slice(0, 36);
+    if (!/^[A-Za-z]/.test(key)) key = 'P ' + key;
+    const taken = new Set(state.fx.draft.personas.map(p => p.key.toLowerCase()));
+    let k = key, n = 2;
+    while (taken.has(k.toLowerCase())) k = `${key} ${n++}`;
+    const from = state.fx.draft.personas.find(p => p.key === base) || {};
+    state.fx.draft.personas.push({ key: k, ...Object.fromEntries(PERSONA_TEXT.map(x => [x, from[x] || ''])), title, summary: f.elements.summary.value.trim() || from.summary || '', base, retired: false });
+    edited(); render();
+    say(`"${title}" added to the draft. Review its description, then save and publish.`);
+  }
+};
+
+return { loadFramework, frameworkInputs, frameworkChanges, frameworkClicks, frameworkSubmits };
+})();
+
 // ---- js/main.js ----
 __m["js/main.js"] = (function () {
 // Entry point: picks the screen view, renders it, and routes DOM events to the actions.
@@ -6675,6 +7268,9 @@ const { adminView } = __m["js/ui/views/admin.js"];
 const { submits, authClicks, authChanges, setSignedInHandler, loadAdmin } = __m["js/ui/authActions.js"];
 const { gatePanel, approvalsQueueView, gateState } = __m["js/ui/views/approvals.js"];
 const { approvalClicks, approvalInputs, approvalSubmits, installApprovalGuard, startApprovals, loadApprovalQueue } = __m["js/ui/approvalActions.js"];
+const { frameworkView } = __m["js/ui/views/framework.js"];
+const { frameworkClicks, frameworkInputs, frameworkChanges, frameworkSubmits, loadFramework } = __m["js/ui/frameworkActions.js"];
+const { loadCurrentCatalog, syncCatalog, catalogOn } = __m["js/ui/catalogRuntime.js"];
 const VIEWS = {
   dash: homeView, ongoing: listView, done: listView, repo: repoView,
   needs: needsView, personas: personasView, proficiency: proficiencyView, capability: capabilityView,
@@ -6697,6 +7293,15 @@ const withGate = (fn, key, top) => (s, init) => (top ? gatePanel(s, init, key) +
 VIEWS.capability = withGate(capabilityView, 'define');
 VIEWS.evidence = withGate(evidenceView, 'learning');
 VIEWS.handoff = withGate(handoffView, 'handoff', true);
+VIEWS.framework = s => {
+  if (!s.auth.user || s.auth.user.role !== 'admin' || !catalogOn()) return homeView(s, active());
+  if (!s.fx.st && !s.fx.loading) { state.fx.loading = true; loadFramework().finally(() => { state.fx.loading = false; }); }
+  return frameworkView(s);
+};
+Object.assign(clicks, frameworkClicks);
+Object.assign(inputs, frameworkInputs);
+Object.assign(changes, frameworkChanges);
+Object.assign(submits, frameworkSubmits);
 Object.assign(clicks, approvalClicks);
 Object.assign(inputs, approvalInputs);
 Object.assign(submits, approvalSubmits);
@@ -6721,6 +7326,7 @@ function view(s) {
 }
 
 function paint(s) {
+  syncCatalog();
   if (s.auth.mode === 'signed-out') { root.innerHTML = loginView(s) + (s.toast ? `<div class="toast" role="status">${esc(s.toast)}</div>` : ''); focusFirst('#login-user'); return; }
   if (s.auth.mode === 'signed-in' && s.auth.user.mustChange) { root.innerHTML = passwordView(s, { required: true }); focusFirst('#pw-current'); return; }
   if (!s.ready) { root.innerHTML = `<div class="empty" style="min-height:60vh;justify-content:center"><span class="spinner"></span><span class="small">Loading your initiatives…</span></div>`; return; }
@@ -6850,7 +7456,9 @@ function startApp() {
   // Rafeeq appears only where a model can be reached (not in a downloaded copy) and the account may use it.
   rafiqAvailable().then(on => { if (on && allowed('rafeeq')) { state.rafiq = { ...state.rafiq, on: true }; render(); } });
   if (state.auth.mode === 'signed-in' && state.features.approvals) { installApprovalGuard(); startApprovals(); }
-  createRepository().then(boot).catch(() => { state.ready = true; render(); });
+  // The published framework is applied before initiatives are read (they may use its personas).
+  const catalog = state.auth.mode === 'signed-in' ? loadCurrentCatalog() : Promise.resolve();
+  catalog.then(() => createRepository()).then(boot).catch(() => { state.ready = true; render(); });
 }
 setSignedInHandler(user => {
   if (user.mustChange) { render(); return; }

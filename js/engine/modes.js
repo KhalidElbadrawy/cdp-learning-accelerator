@@ -6,7 +6,7 @@ import { LEVELS, MODE_GROUPS, ASSESS_GROUPS, ASSESS_DEFAULT } from '../rules/fra
 
 export const NON_COMPLIANT = 'Not Compliant with CDP Learning Framework';
 
-export const MODES = MODE_GROUPS.reduce((all, g) => all.concat(g.modes.map(m => m[0]).filter(m => !all.includes(m))), []);
+export const MODES = [];
 
 // The lowest level at which a mode is offered.
 export function modeLevel(mode) {
@@ -49,9 +49,18 @@ export function modesUpToLevel(selected, level) {
 
 // Assessment selections are keyed 'Level|Mode' because a mode can appear at more than one level.
 export const ASSESS_INFO = {};
-ASSESS_GROUPS.forEach(g => g.modes.forEach(([mode, evidence, source]) => {
-  ASSESS_INFO[`${g.level}|${mode}`] = { key: `${g.level}|${mode}`, mode, level: g.level, evidence, source };
-}));
+
+// Rebuilds the lists derived from the mode inventories. Runs at start-up and whenever the framework
+// content changes (see engine/catalog.js); the lists are updated in place so every importer sees them.
+export function refreshModes() {
+  MODES.length = 0;
+  MODE_GROUPS.forEach(g => g.modes.forEach(([m]) => { if (!MODES.includes(m)) MODES.push(m); }));
+  Object.keys(ASSESS_INFO).forEach(k => delete ASSESS_INFO[k]);
+  ASSESS_GROUPS.forEach(g => g.modes.forEach(([mode, evidence, source]) => {
+    ASSESS_INFO[`${g.level}|${mode}`] = { key: `${g.level}|${mode}`, mode, level: g.level, evidence, source };
+  }));
+}
+refreshModes();
 
 export const ASSESS_MAX_ADVISED = 3;
 
