@@ -51,7 +51,7 @@ before(async () => {
   raw = new pg.Client({ connectionString: URL_ }); await raw.connect();
   await raw.query('DROP TABLE IF EXISTS initiatives, initiative_history, sessions, rafeeq_usage, audit_log, approval_requests, approval_delegations, app_settings, users CASCADE');
   const port = 41000 + Math.floor(Math.random() * 400);
-  srv = spawn(process.execPath, ['server.mjs'], { cwd: ROOT, env: { PATH: process.env.PATH, PORT: String(port), DATABASE_URL: URL_, RAFEEQ_PROVIDER: 'off', ADMIN_INITIAL_PASSWORD: 'Lead first pass 2026', LOGIN_LIMIT: '1000', FEATURE_APPROVALS: 'on' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  srv = spawn(process.execPath, ['server.mjs'], { cwd: ROOT, env: { PATH: process.env.PATH, PORT: String(port), DATABASE_URL: URL_, RAFEEQ_PROVIDER: 'off', FEATURE_SIGN_IN: 'on', ADMIN_INITIAL_PASSWORD: 'Lead first pass 2026', LOGIN_LIMIT: '1000', FEATURE_APPROVALS: 'on' }, stdio: ['ignore', 'pipe', 'pipe'] });
   await new Promise((res, rej) => { srv.stdout.on('data', d => /port/.test(d) && res()); srv.on('exit', c => rej(new Error('server exited ' + c))); setTimeout(() => rej(new Error('server did not start')), 10000); });
   base = `http://127.0.0.1:${port}`;
   admin = await signIn('admin', 'Lead first pass 2026', 'team lead pass phrase 9');
@@ -164,7 +164,7 @@ test('escalation: overdue after 1 working day, then the backup approver may deci
   let q = (await call('GET', '/api/approvals/queue', { cookie: m1 })).data.items;
   assert.equal(q[0].overdue, false); assert.equal(q[0].canDecide, false);
   // Move the submission back 2 weeks: overdue and escalated.
-  await raw.query(`UPDATE approval_requests SET submitted_at = now() - interval '14 days' WHERE initiative_id = 'ap2' AND status = 'pending'`);
+  await raw.query(`UPDATE approval_requests SET submitted_at = now() - interval '14 days', queued_at = now() - interval '14 days' WHERE initiative_id = 'ap2' AND status = 'pending'`);
   q = (await call('GET', '/api/approvals/queue', { cookie: m1 })).data.items;
   assert.equal(q[0].overdue, true); assert.equal(q[0].escalated, true); assert.equal(q[0].canDecide, true);
   const r = await call('POST', '/api/approvals/ap2/define/approve', { cookie: m1 });
@@ -175,4 +175,67 @@ test('escalation: overdue after 1 working day, then the backup approver may deci
 test('the activity log records submissions, decisions, delegations and invalidations', { skip }, async () => {
   const actions = (await call('GET', '/api/admin/audit?limit=300', { cookie: admin })).data.items.map(e => e.action);
   for (const a of ['approval.submitted', 'approval.returned', 'approval.approved', 'approval.invalidated', 'approval.withdrawn', 'approval.delegated', 'approval.delegation_revoked', 'approval.settings_changed']) assert.ok(actions.includes(a), a);
+});
+
+// ---- Review stage ----
+const st3 = (d, id, g = 'define') => ((d.byInitiative || {})[id] || {})[g] || { status: 'none' };
+async function freshInitiative(cookie, id, name) {
+  version = 0;
+  const i = ready(); i.id = id; i.needs = { ...i.needs, name };
+  assert.equal((await save(cookie, i)).status, 200);
+  return i;
+}
+
+test('reviewers: assigned per account; not yourself, not someone you review', { skip }, async () => {
+  assert.equal((await call('PATCH', '/api/admin/users/TM-002', { cookie: admin, body: { reviewerId: 'TM-002' } })).status, 400);
+  assert.equal((await call('PATCH', '/api/admin/users/TM-002', { cookie: admin, body: { reviewerId: 'TM-001' } })).status, 200);
+  assert.equal((await call('PATCH', '/api/admin/users/TM-001', { cookie: admin, body: { reviewerId: 'TM-002' } })).status, 400);
+  const users = (await call('GET', '/api/admin/users', { cookie: admin })).data.users;
+  assert.equal(users.find(u => u.id === 'TM-002').reviewerId, 'TM-001');
+});
+
+test('a junior submission goes to the reviewer first; the approver cannot act yet', { skip }, async () => {
+  await freshInitiative(m2, 'ap3', 'Review Hub');
+  const r = await call('POST', '/api/approvals/ap3/define/submit', { cookie: m2, body: { note: 'My first gate.' } });
+  assert.equal(st3(r.data, 'ap3').status, 'in_review');
+  assert.equal(st3(r.data, 'ap3').reviewerName, 'Team member 1');
+  assert.equal((await call('POST', '/api/approvals/ap3/define/approve', { cookie: admin })).data.message, 'This submission is still with its reviewer.');
+  const rv = (await call('GET', '/api/approvals/status', { cookie: m1 })).data;
+  assert.equal(rv.isReviewer, true); assert.ok(rv.waiting >= 1);
+  const q = (await call('GET', '/api/approvals/queue', { cookie: m1 })).data.items.find(x => x.initiativeId === 'ap3');
+  assert.equal(q.stage, 'review'); assert.equal(q.canDecide, true);
+  const i = ready(); i.id = 'ap3'; i.needs.name = 'Edited in review';
+  assert.equal((await call('PUT', '/api/initiatives/ap3', { cookie: m2, body: { data: i, baseVersion: version } })).status, 423);
+  assert.equal((await call('POST', '/api/approvals/ap3/define/pass', { cookie: m2 })).data.error, 'self');
+});
+
+test('the reviewer sends back with a comment, then passes the resubmission to the approver', { skip }, async () => {
+  assert.equal((await call('POST', '/api/approvals/ap3/define/send-back', { cookie: m1, body: { comment: '' } })).status, 400);
+  let r = await call('POST', '/api/approvals/ap3/define/send-back', { cookie: m1, body: { comment: 'Check the persona levels.' } });
+  assert.equal(st3(r.data, 'ap3').status, 'returned');
+  assert.equal(st3(r.data, 'ap3').decidedAs, 'reviewer');
+  assert.equal(st3(r.data, 'ap3').comment, 'Check the persona levels.');
+  await call('POST', '/api/approvals/ap3/define/submit', { cookie: m2 });
+  r = await call('POST', '/api/approvals/ap3/define/pass', { cookie: m1, body: { comment: 'Good now.' } });
+  assert.equal(st3(r.data, 'ap3').status, 'pending');
+  assert.equal(st3(r.data, 'ap3').reviewedByName, 'Team member 1');
+  assert.equal(st3(r.data, 'ap3').overdue, false);
+  r = await call('POST', '/api/approvals/ap3/define/approve', { cookie: admin });
+  assert.equal(st3(r.data, 'ap3').status, 'approved');
+});
+
+test('whoever reviewed a submission cannot also approve it; admins can step in to review', { skip }, async () => {
+  await call('PATCH', '/api/admin/users/TM-002', { cookie: admin, body: { reviewerId: 'AD-001' } });
+  await freshInitiative(m2, 'ap4', 'Four Eyes Hub');
+  let r = await call('POST', '/api/approvals/ap4/define/submit', { cookie: m2 });
+  assert.equal(st3(r.data, 'ap4').reviewerName, 'Team Lead (Admin)');
+  await call('POST', '/api/approvals/ap4/define/pass', { cookie: admin });
+  assert.equal((await call('POST', '/api/approvals/ap4/define/approve', { cookie: admin })).data.message, 'You reviewed this submission, so another approver must decide.');
+  // Members without a reviewer go straight to the approver.
+  await call('PATCH', '/api/admin/users/TM-002', { cookie: admin, body: { reviewerId: null } });
+  await freshInitiative(m2, 'ap5', 'Direct Hub');
+  r = await call('POST', '/api/approvals/ap5/define/submit', { cookie: m2 });
+  assert.equal(st3(r.data, 'ap5').status, 'pending');
+  const actions = (await call('GET', '/api/admin/audit?limit=300', { cookie: admin })).data.items.map(e => e.action);
+  assert.ok(actions.includes('approval.review_passed')); assert.ok(actions.includes('approval.review_returned'));
 });

@@ -37,7 +37,7 @@ const VIEWS = {
   },
   password: s => (s.auth.user ? passwordView(s, { required: false }) : homeView(s, active())),
   approvals: s => {
-    if (!s.approvals.canApprove) return homeView(s, active());
+    if (!s.approvals.canApprove && !s.approvals.isReviewer) return homeView(s, active());
     if (!s.approvals.queue && !s.approvals.queueLoading) { state.approvals.queueLoading = true; loadApprovalQueue().finally(() => { state.approvals.queueLoading = false; }); }
     return approvalsQueueView(s);
   }

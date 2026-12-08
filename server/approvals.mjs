@@ -62,7 +62,17 @@ const MIGRATIONS = [
      created_at   timestamptz NOT NULL DEFAULT now(),
      revoked_at   timestamptz
    )`,
-  `CREATE TABLE IF NOT EXISTS app_settings (key text PRIMARY KEY, value jsonb NOT NULL)`
+  `CREATE TABLE IF NOT EXISTS app_settings (key text PRIMARY KEY, value jsonb NOT NULL)`,
+  // Review stage: a junior's submission goes to their reviewer first ('in_review').
+  `ALTER TABLE approval_requests DROP CONSTRAINT IF EXISTS approval_requests_status_check`,
+  `ALTER TABLE approval_requests ADD CONSTRAINT approval_requests_status_check CHECK (status IN ('in_review', 'pending', 'approved', 'returned', 'withdrawn'))`,
+  `ALTER TABLE approval_requests DROP CONSTRAINT IF EXISTS approval_requests_decided_as_check`,
+  `ALTER TABLE approval_requests ADD CONSTRAINT approval_requests_decided_as_check CHECK (decided_as IN ('admin', 'delegate', 'backup', 'reviewer'))`,
+  `ALTER TABLE approval_requests ADD COLUMN IF NOT EXISTS reviewer_id text`,
+  `ALTER TABLE approval_requests ADD COLUMN IF NOT EXISTS reviewed_by text`,
+  `ALTER TABLE approval_requests ADD COLUMN IF NOT EXISTS reviewed_at timestamptz`,
+  `ALTER TABLE approval_requests ADD COLUMN IF NOT EXISTS review_comment text`,
+  `ALTER TABLE approval_requests ADD COLUMN IF NOT EXISTS queued_at timestamptz`
 ];
 const DEFAULT_SETTINGS = { backupApprover: null, overdueDays: 1, escalateDays: 1 };
 
@@ -99,13 +109,21 @@ export async function openApprovals(pool, auth, env = process.env) {
     const { rows } = await pool.query(`SELECT value FROM app_settings WHERE key = 'approvals'`);
     return { ...DEFAULT_SETTINGS, ...(rows[0] ? rows[0].value : {}) };
   }
-  // Due and escalation times for a pending submission.
+  // Due and escalation times for a pending submission, counted from when it reached the approver
+  // (after review, if it had one). A review is overdue after the same number of working days.
   const timing = (r, s) => {
-    const due = addWorkingDays(r.submitted_at, s.overdueDays);
+    const due = addWorkingDays(r.queued_at || r.submitted_at, s.overdueDays);
     const escalateAt = addWorkingDays(due, s.escalateDays);
     const now = Date.now();
     return { dueAt: due, escalateAt, overdue: now >= due.getTime(), escalated: now >= escalateAt.getTime() };
   };
+  const reviewTiming = (r, s) => {
+    const due = addWorkingDays(r.submitted_at, s.overdueDays);
+    return { dueAt: due, overdue: Date.now() >= due.getTime(), escalated: false };
+  };
+  // A submission in review can be decided by its reviewer, or by an admin stepping in (never the submitter).
+  const canReview = (user, r) => !!(user && r && r.status === 'in_review' && user.id !== r.submitted_by && user.status === 'active' && (user.id === r.reviewer_id || user.role === 'admin'));
+  const reviewsAnyone = async user => !!(user && (await pool.query(`SELECT 1 FROM users WHERE reviewer_id = $1 AND status <> 'disabled' LIMIT 1`, [user.id])).rows[0]);
 
   async function activeDelegation(userId) {
     const { rows } = await pool.query(`SELECT * FROM approval_delegations WHERE user_id = $1 AND revoked_at IS NULL AND from_date <= $2::date AND to_date >= $2::date ORDER BY to_date DESC LIMIT 1`, [userId, todayIn(TZ)]);
@@ -141,11 +159,15 @@ export async function openApprovals(pool, auth, env = process.env) {
     const status = r.status === 'approved' && r.changed_at ? 'changed' : r.status;
     const out = {
       status, requestId: r.id, submittedBy: r.submitted_by, submittedByName: who[r.submitted_by] || r.submitted_by, submittedAt: r.submitted_at, note: r.note,
-      decidedBy: r.decided_by, decidedByName: who[r.decided_by] || r.decided_by, decidedAt: r.decided_at, decidedAs: r.decided_as, comment: r.comment, changedAt: r.changed_at
+      decidedBy: r.decided_by, decidedByName: who[r.decided_by] || r.decided_by, decidedAt: r.decided_at, decidedAs: r.decided_as, comment: r.comment, changedAt: r.changed_at,
+      reviewerId: r.reviewer_id || null, reviewerName: who[r.reviewer_id] || r.reviewer_id || null,
+      reviewedBy: r.reviewed_by || null, reviewedByName: who[r.reviewed_by] || r.reviewed_by || null, reviewedAt: r.reviewed_at, reviewComment: r.review_comment
     };
     if (r.status === 'pending') Object.assign(out, timing(r, s));
+    if (r.status === 'in_review') Object.assign(out, reviewTiming(r, s));
     return out;
   }
+  const people = r => [r.submitted_by, r.decided_by, r.reviewer_id, r.reviewed_by];
   const approvedOk = r => r && r.status === 'approved' && !r.changed_at;
 
   async function loadInitiative(id) {
@@ -158,7 +180,7 @@ export async function openApprovals(pool, auth, env = process.env) {
     GATES, settings,
 
     async isLocked(initiativeId) {
-      return !!(await pool.query(`SELECT 1 FROM (SELECT DISTINCT ON (gate) status FROM approval_requests WHERE initiative_id = $1 ORDER BY gate, id DESC) c WHERE status = 'pending'`, [initiativeId])).rows[0];
+      return !!(await pool.query(`SELECT 1 FROM (SELECT DISTINCT ON (gate) status FROM approval_requests WHERE initiative_id = $1 ORDER BY gate, id DESC) c WHERE status IN ('pending', 'in_review')`, [initiativeId])).rows[0];
     },
 
     // After a save: approvals whose covered content changed need re-approval.
@@ -178,17 +200,19 @@ export async function openApprovals(pool, auth, env = process.env) {
       const s = await settings();
       const ids = initiativeIds || [];
       const { rows } = ids.length ? await pool.query(`SELECT DISTINCT ON (initiative_id, gate) * FROM approval_requests WHERE initiative_id = ANY($1) ORDER BY initiative_id, gate, id DESC`, [ids]) : { rows: [] };
-      const who = await names(rows.flatMap(r => [r.submitted_by, r.decided_by]));
+      const who = await names(rows.flatMap(people));
       const byInitiative = {};
       for (const r of rows) (byInitiative[r.initiative_id] = byInitiative[r.initiative_id] || {})[r.gate] = view(r, s, who);
       const delegation = user ? await activeDelegation(user.id) : null;
+      const isReviewer = await reviewsAnyone(user);
       let waiting = 0;
-      if (await canApproveAnything(user, s)) {
-        for (const r of rows) if (r.status === 'pending' && r.submitted_by !== user.id && (await approverRole(user, r, s))) waiting++;
+      for (const r of rows) {
+        if (r.status === 'in_review' && user && r.reviewer_id === user.id && canReview(user, r)) waiting++;
+        else if (r.status === 'pending' && user && r.submitted_by !== user.id && r.reviewed_by !== user.id && (await approverRole(user, r, s))) waiting++;
       }
       return {
         gates: GATES.map(g => ({ key: g.key, label: g.label, screen: g.screen, checks: g.checks, readyText: g.readyText })),
-        byInitiative, waiting, canApprove: await canApproveAnything(user, s),
+        byInitiative, waiting, canApprove: await canApproveAnything(user, s), isReviewer,
         delegation: delegation ? { from: delegation.from_date, to: delegation.to_date } : null,
         isBackup: !!(user && s.backupApprover === user.id), settings: { overdueDays: s.overdueDays, escalateDays: s.escalateDays }
       };
@@ -197,29 +221,54 @@ export async function openApprovals(pool, auth, env = process.env) {
     // Full history of one initiative's approvals.
     async history(initiativeId) {
       const { rows } = await pool.query(`SELECT * FROM approval_requests WHERE initiative_id = $1 ORDER BY id DESC LIMIT 100`, [initiativeId]);
-      const who = await names(rows.flatMap(r => [r.submitted_by, r.decided_by]));
+      const who = await names(rows.flatMap(people));
       return rows.map(r => ({
         gate: r.gate, status: r.status === 'approved' && r.changed_at ? 'changed' : r.status,
         submittedByName: who[r.submitted_by] || r.submitted_by, submittedAt: r.submitted_at, note: r.note,
+        reviewedByName: who[r.reviewed_by] || r.reviewed_by || null, reviewedAt: r.reviewed_at, reviewComment: r.review_comment,
         decidedByName: who[r.decided_by] || r.decided_by || null, decidedAt: r.decided_at, decidedAs: r.decided_as, comment: r.comment, changedAt: r.changed_at
       }));
     },
 
-    // Everything an approver can act on, oldest first.
+    // Everything a reviewer or approver can act on, oldest first.
     async queue(user) {
       const s = await settings();
-      if (!(await canApproveAnything(user, s))) return [];
+      const approver = await canApproveAnything(user, s), reviewer = await reviewsAnyone(user);
+      if (!approver && !reviewer) return [];
       const { rows } = await pool.query(`SELECT c.*, i.name, i.data FROM (SELECT DISTINCT ON (initiative_id, gate) * FROM approval_requests ORDER BY initiative_id, gate, id DESC) c
-        JOIN initiatives i ON i.id = c.initiative_id AND i.deleted_at IS NULL WHERE c.status = 'pending' ORDER BY c.submitted_at`);
-      const who = await names(rows.map(r => r.submitted_by));
+        JOIN initiatives i ON i.id = c.initiative_id AND i.deleted_at IS NULL WHERE c.status IN ('pending', 'in_review') ORDER BY c.submitted_at`);
+      const who = await names(rows.flatMap(people));
       const out = [];
       for (const r of rows) {
-        const role = await approverRole(user, r, s);
-        if (!role && !(s.backupApprover === user.id)) continue;
-        out.push({ initiativeId: r.initiative_id, initiativeName: r.name || 'Untitled initiative', gate: r.gate, gateLabel: GATES[gateIndex(r.gate)].label, screen: GATES[gateIndex(r.gate)].screen,
-          ...view(r, s, who), canDecide: !!role && r.submitted_by !== user.id, ownSubmission: r.submitted_by === user.id });
+        const base = { initiativeId: r.initiative_id, initiativeName: r.name || 'Untitled initiative', gate: r.gate, gateLabel: GATES[gateIndex(r.gate)].label, screen: GATES[gateIndex(r.gate)].screen, ...view(r, s, who), ownSubmission: r.submitted_by === user.id };
+        if (r.status === 'in_review') {
+          if (r.reviewer_id !== user.id && user.role !== 'admin') continue;
+          out.push({ ...base, stage: 'review', canDecide: canReview(user, r) && r.reviewer_id === user.id, canStepIn: canReview(user, r) && r.reviewer_id !== user.id });
+        } else {
+          const role = await approverRole(user, r, s);
+          if (!role && !(s.backupApprover === user.id)) continue;
+          out.push({ ...base, stage: 'approval', canDecide: !!role && r.submitted_by !== user.id && r.reviewed_by !== user.id });
+        }
       }
       return out;
+    },
+
+    // The reviewer passes a submission to the approver, or sends it back with a comment.
+    async review(user, initiativeId, gateKey, decision, comment) {
+      const r = (await current(initiativeId))[gateKey];
+      if (!r || r.status !== 'in_review') throw bad('conflict', 'Nothing is waiting for review here.');
+      if (r.submitted_by === user.id) throw bad('self', 'You cannot review your own submission.');
+      if (!canReview(user, r)) throw bad('forbidden', 'Only the assigned reviewer (or an admin) can review this.');
+      const text = comment ? String(comment).replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, 2000) : '';
+      if (decision === 'returned' && !text) throw bad('invalid', 'Say what needs to change before sending it back.');
+      if (decision === 'passed') {
+        const ini = await loadInitiative(initiativeId);
+        if (fingerprint(gateKey, ini.data) !== r.fingerprint) throw bad('conflict', 'The initiative changed after it was submitted. Send it back so it can be resubmitted.');
+        await pool.query(`UPDATE approval_requests SET status = 'pending', reviewed_by = $2, reviewed_at = now(), review_comment = $3, queued_at = now() WHERE id = $1`, [r.id, user.id, text || null]);
+      } else {
+        await pool.query(`UPDATE approval_requests SET status = 'returned', reviewed_by = $2, reviewed_at = now(), review_comment = $3, decided_by = $2, decided_at = now(), decided_as = 'reviewer', comment = $3 WHERE id = $1`, [r.id, user.id, text]);
+      }
+      await auth.audit(user.id, decision === 'passed' ? 'approval.review_passed' : 'approval.review_returned', initiativeId, { gate: gateKey, requestId: Number(r.id), steppedIn: r.reviewer_id !== user.id });
     },
 
     async submit(user, initiativeId, gateKey, note) {
@@ -228,21 +277,25 @@ export async function openApprovals(pool, auth, env = process.env) {
       const ini = await loadInitiative(initiativeId);
       if (user.role !== 'admin' && user.scope === 'own' && ini.created_by !== user.id) throw bad('forbidden', 'You can only submit your own initiatives.');
       const cur = await current(initiativeId);
-      if (cur[gateKey] && cur[gateKey].status === 'pending') throw bad('conflict', 'This gate is already waiting for approval.');
+      if (cur[gateKey] && ['pending', 'in_review'].includes(cur[gateKey].status)) throw bad('conflict', 'This gate is already waiting for review or approval.');
       if (approvedOk(cur[gateKey])) throw bad('conflict', 'This gate is already approved.');
       for (const g of GATES.slice(0, gi)) if (!approvedOk(cur[g.key])) throw bad('order', `The ${g.label} gate must be approved first.`);
       const init = normalizeInitiative(ini.data);
       if (!init || !GATES[gi].ready(initiativeGates(init))) throw bad('not_ready', GATES[gi].readyText);
       const text = note ? String(note).replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, 1000) : null;
-      const { rows } = await pool.query(`INSERT INTO approval_requests (initiative_id, gate, status, submitted_by, note, fingerprint) VALUES ($1, $2, 'pending', $3, $4, $5) RETURNING id`,
-        [initiativeId, gateKey, user.id, text || null, fingerprint(gateKey, ini.data)]);
-      await auth.audit(user.id, 'approval.submitted', initiativeId, { gate: gateKey, requestId: Number(rows[0].id) });
+      // A person with an active reviewer goes to review first; everyone else straight to the approver.
+      const me = await auth.getUser(user.id);
+      const reviewer = me && me.reviewer_id ? await auth.getUser(me.reviewer_id) : null;
+      const inReview = !!(reviewer && reviewer.status === 'active' && reviewer.id !== user.id);
+      const { rows } = await pool.query(`INSERT INTO approval_requests (initiative_id, gate, status, submitted_by, note, fingerprint, reviewer_id, queued_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+        [initiativeId, gateKey, inReview ? 'in_review' : 'pending', user.id, text || null, fingerprint(gateKey, ini.data), inReview ? reviewer.id : null, inReview ? null : new Date()]);
+      await auth.audit(user.id, 'approval.submitted', initiativeId, { gate: gateKey, requestId: Number(rows[0].id), review: inReview ? reviewer.id : undefined });
       return { requestId: rows[0].id };
     },
 
     async withdraw(user, initiativeId, gateKey) {
       const r = (await current(initiativeId))[gateKey];
-      if (!r || r.status !== 'pending') throw bad('conflict', 'Nothing is waiting for approval here.');
+      if (!r || !['pending', 'in_review'].includes(r.status)) throw bad('conflict', 'Nothing is waiting for review or approval here.');
       if (r.submitted_by !== user.id && user.role !== 'admin') throw bad('forbidden', 'Only the person who submitted it (or an admin) can withdraw it.');
       await pool.query(`UPDATE approval_requests SET status = 'withdrawn', decided_by = $2, decided_at = now() WHERE id = $1`, [r.id, user.id]);
       await auth.audit(user.id, 'approval.withdrawn', initiativeId, { gate: gateKey, requestId: Number(r.id) });
@@ -251,8 +304,10 @@ export async function openApprovals(pool, auth, env = process.env) {
     async decide(user, initiativeId, gateKey, decision, comment) {
       const s = await settings();
       const r = (await current(initiativeId))[gateKey];
+      if (r && r.status === 'in_review') throw bad('conflict', 'This submission is still with its reviewer.');
       if (!r || r.status !== 'pending') throw bad('conflict', 'Nothing is waiting for approval here.');
       if (r.submitted_by === user.id) throw bad('self', 'You cannot approve or return your own submission. Another approver must decide.');
+      if (r.reviewed_by === user.id) throw bad('self', 'You reviewed this submission, so another approver must decide.');
       const role = await approverRole(user, r, s);
       if (!role) throw bad('forbidden', 'Your account cannot approve this.');
       const text = comment ? String(comment).replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, 2000) : '';

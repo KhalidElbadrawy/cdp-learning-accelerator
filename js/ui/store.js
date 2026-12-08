@@ -65,14 +65,14 @@ export function allowed(perm) {
 // The gate of this initiative that is waiting for approval, if any.
 export function pendingGate(id) {
   const st = (state.approvals.byInitiative || {})[id] || {};
-  return Object.keys(st).find(k => st[k].status === 'pending') || null;
+  return Object.keys(st).find(k => st[k].status === 'pending' || st[k].status === 'in_review') || null;
 }
 
 export function update(fn, { silent = false } = {}) {
   const cur = active();
   if (!cur) return;
   if (cur.created && !allowed('edit')) { say('Your account can view initiatives but not change them. Ask the admin.'); return; }
-  if (cur.created && pendingGate(cur.id)) { say('This initiative is waiting for approval, so it is read-only until the approver decides or the submission is withdrawn.'); return; }
+  if (cur.created && pendingGate(cur.id)) { say('This initiative is waiting for review or approval, so it is read-only until a decision is made or the submission is withdrawn.'); return; }
   const next = { ...fn(cur), updatedAt: new Date().toISOString() };
   if (state.draft && state.draft.id === next.id && !next.created) state.draft = next;
   else {

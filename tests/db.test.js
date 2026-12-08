@@ -67,7 +67,7 @@ test('two people saving at the same moment: exactly one wins', { skip }, async (
 
 test('web server: /api/initiatives end to end, with write protection', { skip }, async () => {
   const port = 39500 + Math.floor(Math.random() * 400);
-  const srv = spawn(process.execPath, ['server.mjs'], { cwd: ROOT, env: { PATH: process.env.PATH, PORT: String(port), DATABASE_URL: URL_, RAFEEQ_PROVIDER: 'off', ADMIN_INITIAL_PASSWORD: 'Lead first pass 2026' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const srv = spawn(process.execPath, ['server.mjs'], { cwd: ROOT, env: { PATH: process.env.PATH, PORT: String(port), DATABASE_URL: URL_, RAFEEQ_PROVIDER: 'off', FEATURE_SIGN_IN: 'on', ADMIN_INITIAL_PASSWORD: 'Lead first pass 2026' }, stdio: ['ignore', 'pipe', 'pipe'] });
   try {
     await new Promise((res, rej) => { srv.stdout.on('data', d => /port/.test(d) && res()); srv.on('exit', c => rej(new Error('server exited ' + c))); setTimeout(() => rej(new Error('server did not start')), 10000); });
     const base = `http://127.0.0.1:${port}`;

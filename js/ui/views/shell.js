@@ -25,7 +25,7 @@ export const TITLES = {
 
 const navItems = s => [
   ...NAV,
-  ...(s.approvals && s.approvals.canApprove ? [{ id: 'approvals', label: 'Approvals', icon: 'check', badge: s.approvals.waiting }] : []),
+  ...(s.approvals && (s.approvals.canApprove || s.approvals.isReviewer) ? [{ id: 'approvals', label: 'Approvals', icon: 'check', badge: s.approvals.waiting }] : []),
   ...(s.auth && s.auth.user && s.auth.user.role === 'admin' && s.features && s.features.contentEditor ? [{ id: 'framework', label: 'Framework content', icon: 'layers' }] : []),
   ...(s.auth && s.auth.user && s.auth.user.role === 'admin' ? [{ id: 'admin', label: 'Admin panel', icon: 'shield' }] : [])
 ];

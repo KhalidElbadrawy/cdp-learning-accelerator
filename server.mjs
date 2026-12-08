@@ -253,12 +253,13 @@ async function handleApprovals(req, res, url, user) {
     if (url.pathname === '/api/approvals/queue' && req.method === 'GET') return sendJson(res, 200, { items: await approvals.queue(user) });
     const h = url.pathname.match(/^\/api\/approvals\/([A-Za-z0-9_-]{1,80})\/history$/);
     if (h && req.method === 'GET') return sendJson(res, 200, { items: await approvals.history(h[1]) });
-    const m = url.pathname.match(/^\/api\/approvals\/([A-Za-z0-9_-]{1,80})\/([a-z]+)\/(submit|withdraw|approve|return)$/);
+    const m = url.pathname.match(/^\/api\/approvals\/([A-Za-z0-9_-]{1,80})\/([a-z]+)\/(submit|withdraw|approve|return|pass|send-back)$/);
     if (!m || req.method !== 'POST') return sendJson(res, 404, { error: 'not_found' });
     const body = await readBody(req);
     const [, id, gate, action] = m;
     if (action === 'submit') await approvals.submit(user, id, gate, body.note);
     else if (action === 'withdraw') await approvals.withdraw(user, id, gate);
+    else if (action === 'pass' || action === 'send-back') await approvals.review(user, id, gate, action === 'pass' ? 'passed' : 'returned', body.comment);
     else await approvals.decide(user, id, gate, action === 'approve' ? 'approved' : 'returned', body.comment);
     const ids = (await store.list(user)).map(i => i.id);
     return sendJson(res, 200, await approvals.status(user, ids));

@@ -29,6 +29,7 @@ function readForm(f, creating) {
     out.scope = val('scope');
     out.rafeeqDailyLimit = val('rafeeqDailyLimit') === '' ? null : Number(val('rafeeqDailyLimit'));
     out.expiresAt = val('expiresAt') || null;
+    out.reviewerId = val('reviewerId') || null;
   }
   return out;
 }

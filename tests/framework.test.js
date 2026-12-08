@@ -26,7 +26,7 @@ async function signIn(username, password, next) {
 }
 async function start(extraEnv) {
   const port = 41500 + Math.floor(Math.random() * 400);
-  const s = spawn(process.execPath, ['server.mjs'], { cwd: ROOT, env: { PATH: process.env.PATH, PORT: String(port), DATABASE_URL: URL_, RAFEEQ_PROVIDER: 'off', ADMIN_INITIAL_PASSWORD: 'Lead first pass 2026', LOGIN_LIMIT: '1000', ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const s = spawn(process.execPath, ['server.mjs'], { cwd: ROOT, env: { PATH: process.env.PATH, PORT: String(port), DATABASE_URL: URL_, RAFEEQ_PROVIDER: 'off', FEATURE_SIGN_IN: 'on', ADMIN_INITIAL_PASSWORD: 'Lead first pass 2026', LOGIN_LIMIT: '1000', ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'] });
   await new Promise((res, rej) => { s.stdout.on('data', d => /port/.test(d) && res()); s.on('exit', c => rej(new Error('server exited ' + c))); setTimeout(() => rej(new Error('server did not start')), 10000); });
   return { s, base: `http://127.0.0.1:${port}` };
 }

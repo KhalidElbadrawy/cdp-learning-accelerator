@@ -16,7 +16,8 @@ const ACTIONS = {
   'approval.submitted': 'Submitted a gate for approval', 'approval.approved': 'Approved a gate', 'approval.returned': 'Returned a gate for changes',
   'approval.withdrawn': 'Withdrew a submission', 'approval.invalidated': 'Approved content changed (needs re-approval)', 'approval.overdue': 'Approval overdue',
   'approval.escalated': 'Approval escalated to the backup approver', 'approval.delegated': 'Delegated approval', 'approval.delegation_revoked': 'Cancelled a delegation',
-  'approval.settings_changed': 'Changed escalation settings'
+  'approval.settings_changed': 'Changed escalation settings',
+  'approval.review_passed': 'Reviewed and passed to the approver', 'approval.review_returned': 'Reviewed and sent back for changes'
 };
 const when2 = d => (d ? new Date(d).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
 
@@ -27,8 +28,12 @@ function statusChip(u) {
   if (u.locked) return '<span class="chip warn">Locked</span>';
   return '<span class="chip info">Active</span>';
 }
-function limits(u) {
+function limits(u, users = []) {
   if (u.role === 'admin') return 'Full access';
+  const rev = u.reviewerId ? users.find(x => x.id === u.reviewerId) : null;
+  return [limitsText(u), rev ? `reviewed by ${rev.displayName}` : ''].filter(Boolean).join(' · ');
+}
+function limitsText(u) {
   const off = PERM_LABELS.filter(([k]) => !u.permissions[k]).map(([, l]) => l.toLowerCase());
   const bits = [off.length ? 'Cannot ' + off.join(', ').replace(' initiatives', '') : 'Full use of the tool'];
   if (u.scope === 'own') bits.push('own initiatives only');
@@ -66,6 +71,10 @@ function accountForm(s, u) {
         <option value="all" ${(v('scope') || 'all') === 'all' ? 'selected' : ''}>All initiatives</option><option value="own" ${v('scope') === 'own' ? 'selected' : ''}>Only initiatives they created</option></select></div>
       <div class="field"><label for="af-limit">Rafeeq requests per day</label><input class="input" id="af-limit" name="rafeeqDailyLimit" type="number" min="0" max="10000" step="1" inputmode="numeric" value="${esc(v('rafeeqDailyLimit') ?? '')}" placeholder="No limit"></div>
       <div class="field"><label for="af-exp">Access ends on</label><input class="input" id="af-exp" name="expiresAt" type="date" value="${esc(v('expiresAt') || '')}"><span class="tiny">Leave empty for no end date.</span></div>
+      <div class="field"><label for="af-rev">Reviewer</label><select class="select" id="af-rev" name="reviewerId">
+        <option value="">No reviewer (submits straight to the approver)</option>
+        ${each((s.admin.users || []).filter(x => x.status !== 'disabled' && (!u || (x.id !== u.id && x.reviewerId !== u.id))), x => `<option value="${esc(x.id)}" ${v('reviewerId') === x.id ? 'selected' : ''}>${esc(x.displayName)} (${esc(x.id)})</option>`)}</select>
+        <span class="tiny">For junior team members: a senior person checks their gate submissions before the approver sees them.</span></div>
     </div>`}
     <div class="row" style="gap:10px;flex-wrap:wrap">
       <button class="btn" type="submit" ${s.admin.busy ? 'disabled' : ''}>${creating ? 'Create account' : 'Save changes'}</button>
@@ -108,7 +117,7 @@ export function adminView(s) {
           <td><b style="font-weight:500">${esc(u.displayName)}</b><br><span class="tiny">${esc(u.username)}${u.id === s.auth.user.id ? ' · you' : ''}</span></td>
           <td>${u.role === 'admin' ? 'Admin' : 'Team member'}</td>
           <td>${statusChip(u)}</td>
-          <td class="small" style="max-width:300px">${esc(limits(u))}</td>
+          <td class="small" style="max-width:300px">${esc(limits(u, a.users))}</td>
           <td class="small" style="white-space:nowrap">${esc(when2(u.lastLoginAt))}</td>
           <td class="num"><button class="btn small ghost" data-act="admin-edit" data-id="${esc(u.id)}">${icon('edit', 14)} Edit</button></td></tr>`)}</tbody></table></div></div>
       <p class="tiny">${plural(counts.admin, 'admin')} · ${plural(counts.member, 'team member')}. Every account keeps its ID for good; names and usernames can change.</p>`

@@ -70,6 +70,10 @@ sent before it is approved). Gates are listed in `GATES` and can be changed ther
 - Overdue after 1 working day (Monday to Friday), escalated to the backup approver after 1 more
   (Admin panel → Approvals; `APPROVAL_TZ` sets the time zone, default UTC).
 - The admin can delegate approval to a team member between two dates.
+- **Review stage** for junior team members: the admin gives an account a reviewer (Accounts → Edit →
+  Reviewer). That person's submissions go to the reviewer first, who passes them to the approver or
+  sends them back with a comment. Whoever reviews a submission cannot also approve it; an admin can step
+  in for a reviewer. The escalation clock starts when a submission reaches the approver.
 - Approvals appear in the Design Document's sign-off section and in the activity log.
 
 ## Framework content editor

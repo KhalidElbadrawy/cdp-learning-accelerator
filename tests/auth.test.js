@@ -31,7 +31,7 @@ before(async () => {
   raw = new pg.Client({ connectionString: URL_ }); await raw.connect();
   await raw.query('DROP TABLE IF EXISTS initiatives, initiative_history, sessions, rafeeq_usage, audit_log, users CASCADE');
   const port = 40000 + Math.floor(Math.random() * 400);
-  srv = spawn(process.execPath, ['server.mjs'], { cwd: ROOT, env: { PATH: process.env.PATH, PORT: String(port), DATABASE_URL: URL_, RAFEEQ_PROVIDER: 'off', ADMIN_INITIAL_PASSWORD: FIRST, LOGIN_LIMIT: '1000' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  srv = spawn(process.execPath, ['server.mjs'], { cwd: ROOT, env: { PATH: process.env.PATH, PORT: String(port), DATABASE_URL: URL_, RAFEEQ_PROVIDER: 'off', FEATURE_SIGN_IN: 'on', ADMIN_INITIAL_PASSWORD: FIRST, LOGIN_LIMIT: '1000' }, stdio: ['ignore', 'pipe', 'pipe'] });
   await new Promise((res, rej) => { srv.stdout.on('data', d => /port/.test(d) && res()); srv.on('exit', c => rej(new Error('server exited ' + c))); setTimeout(() => rej(new Error('server did not start')), 10000); });
   base = `http://127.0.0.1:${port}`;
 });
@@ -155,7 +155,7 @@ test('admin safety: cannot remove own admin access or the last admin; disabling 
 
 test('the per-IP sign-in limit applies (default 20 per 10 minutes)', { skip }, async () => {
   const port = 40500 + Math.floor(Math.random() * 400);
-  const s2 = spawn(process.execPath, ['server.mjs'], { cwd: ROOT, env: { PATH: process.env.PATH, PORT: String(port), DATABASE_URL: URL_, RAFEEQ_PROVIDER: 'off' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const s2 = spawn(process.execPath, ['server.mjs'], { cwd: ROOT, env: { PATH: process.env.PATH, PORT: String(port), DATABASE_URL: URL_, RAFEEQ_PROVIDER: 'off', FEATURE_SIGN_IN: 'on' }, stdio: ['ignore', 'pipe', 'pipe'] });
   try {
     await new Promise((res, rej) => { s2.stdout.on('data', d => /port/.test(d) && res()); setTimeout(() => rej(new Error('server did not start')), 10000); });
     let last;

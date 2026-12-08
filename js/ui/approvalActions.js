@@ -35,7 +35,7 @@ export function blockedByApproval(init, screen) {
 
 function apply(st) {
   state.approvals = { ...state.approvals, enabled: true, gates: st.gates, byInitiative: st.byInitiative, waiting: st.waiting,
-    canApprove: st.canApprove, delegation: st.delegation, isBackup: st.isBackup, settings: st.settings };
+    canApprove: st.canApprove, isReviewer: st.isReviewer, delegation: st.delegation, isBackup: st.isBackup, settings: st.settings };
 }
 let pollTimer = null, lastSig = '';
 export async function refreshApprovals({ quiet = true } = {}) {
@@ -74,6 +74,17 @@ export const approvalClicks = {
       apply(await approvalsApi.act(id, gate, decision, { comment }));
       state.approvals = { ...state.approvals, busy: null, comment: '' };
       say(decision === 'approve' ? 'Approved. The next phase is open.' : 'Returned for changes, with your comment.');
+    } catch (e) { state.approvals = { ...state.approvals, busy: null }; say(e.message); }
+    render();
+  },
+  'approval-review': async el => {
+    const { id, gate, decision } = el.dataset, comment = (state.approvals.comment || '').trim();
+    if (decision === 'send-back' && !comment) { say('Write what needs to change in the review comment first.'); document.getElementById('ap-comment')?.focus(); return; }
+    state.approvals = { ...state.approvals, busy: gate }; render();
+    try {
+      apply(await approvalsApi.act(id, gate, decision, { comment }));
+      state.approvals = { ...state.approvals, busy: null, comment: '' };
+      say(decision === 'pass' ? 'Passed to the approver.' : 'Sent back for changes, with your comment.');
     } catch (e) { state.approvals = { ...state.approvals, busy: null }; say(e.message); }
     render();
   },

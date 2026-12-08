@@ -64,7 +64,9 @@ export const AUTH_MIGRATIONS = [
      day      date NOT NULL,
      count    integer NOT NULL DEFAULT 0,
      PRIMARY KEY (user_id, day)
-   )`
+   )`,
+  // Junior team members have a reviewer who checks their gate submissions before the approver.
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS reviewer_id text`
 ];
 
 // ---- passwords ----
@@ -110,7 +112,7 @@ export function publicUser(u) {
   const p = { ...DEFAULT_PERMS, ...(u.permissions || {}) };
   return {
     id: u.id, username: u.username, displayName: u.display_name, role: u.role, status: u.status,
-    mustChange: u.must_change, scope: admin ? 'all' : u.scope, rafeeqDailyLimit: u.rafeeq_daily_limit,
+    mustChange: u.must_change, scope: admin ? 'all' : u.scope, rafeeqDailyLimit: u.rafeeq_daily_limit, reviewerId: u.reviewer_id || null,
     expiresAt: u.expires_at ? new Date(u.expires_at).toISOString().slice(0, 10) : null,
     permissions: Object.fromEntries(PERMS.map(k => [k, admin ? true : !!p[k]])),
     lastLoginAt: u.last_login_at, createdAt: u.created_at,
@@ -166,6 +168,11 @@ export async function openAuth(pool, env = process.env) {
     if (creating || b.role !== undefined) { if (!ROLES.includes(b.role)) throw bad('Choose a role.'); out.role = b.role; }
     if (b.status !== undefined) { if (!['active', 'disabled'].includes(b.status)) throw bad('Status must be active or disabled.'); out.status = b.status; }
     if (b.scope !== undefined) { if (!['all', 'own'].includes(b.scope)) throw bad('Choose which initiatives they see.'); out.scope = b.scope; }
+    if (b.reviewerId !== undefined) {
+      if (b.reviewerId === null || b.reviewerId === '') out.reviewer_id = null;
+      else if (/^[A-Z]{2}-\d{3,6}$/.test(String(b.reviewerId))) out.reviewer_id = String(b.reviewerId);
+      else throw bad('Choose a reviewer from the list.');
+    }
     if (b.permissions !== undefined) {
       if (!b.permissions || typeof b.permissions !== 'object') throw bad('Permissions are missing.');
       out.permissions = Object.fromEntries(PERMS.map(k => [k, !!b.permissions[k]]));
@@ -182,6 +189,14 @@ export async function openAuth(pool, env = process.env) {
     return out;
   }
   function bad(message, code = 'invalid') { return Object.assign(new Error(message), { code }); }
+  // A reviewer must be another active account, and not someone this person reviews.
+  async function checkReviewer(v, u) {
+    if (!v.reviewer_id) return;
+    if (u && v.reviewer_id === u.id) throw bad('A person cannot review their own work.');
+    const r = await getUser(v.reviewer_id);
+    if (!r || r.status === 'disabled') throw bad('Choose an active account as the reviewer.');
+    if (u && r.reviewer_id === u.id) throw bad(`${r.display_name} is reviewed by this person, so cannot also review them.`);
+  }
 
   return {
     audit, getUser,
@@ -254,11 +269,12 @@ export async function openAuth(pool, env = process.env) {
     },
     async createUser(admin, body, ip) {
       const v = validEdits(body, { creating: true });
+      await checkReviewer(v, null);
       if ((await pool.query(`SELECT 1 FROM users WHERE username = $1`, [v.username])).rows[0]) throw bad('That username is already taken.', 'taken');
       const id = await nextId(v.role), temp = temporaryPassword();
-      await pool.query(`INSERT INTO users (id, username, display_name, role, status, password_hash, must_change, permissions, scope, rafeeq_daily_limit, expires_at)
-        VALUES ($1, $2, $3, $4, 'active', $5, true, $6, $7, $8, $9)`,
-        [id, v.username, v.display_name, v.role, await hashPassword(temp), v.permissions || DEFAULT_PERMS, v.scope || 'all', v.rafeeq_daily_limit ?? null, v.expires_at ?? null]);
+      await pool.query(`INSERT INTO users (id, username, display_name, role, status, password_hash, must_change, permissions, scope, rafeeq_daily_limit, expires_at, reviewer_id)
+        VALUES ($1, $2, $3, $4, 'active', $5, true, $6, $7, $8, $9, $10)`,
+        [id, v.username, v.display_name, v.role, await hashPassword(temp), v.permissions || DEFAULT_PERMS, v.scope || 'all', v.rafeeq_daily_limit ?? null, v.expires_at ?? null, v.role === 'admin' ? null : (v.reviewer_id ?? null)]);
       await audit(admin.id, 'user.created', id, { username: v.username, role: v.role }, ip);
       return { user: publicUser(await getUser(id)), temporaryPassword: temp };
     },
@@ -266,6 +282,8 @@ export async function openAuth(pool, env = process.env) {
       const u = await getUser(id);
       if (!u) throw bad('No such account.', 'not_found');
       const v = validEdits(body);
+      await checkReviewer(v, u);
+      if ((v.role || u.role) === 'admin') v.reviewer_id = null;   // admins are not reviewed
       if (v.username && v.username !== u.username && (await pool.query(`SELECT 1 FROM users WHERE username = $1`, [v.username])).rows[0]) throw bad('That username is already taken.', 'taken');
       const losesAdmin = u.role === 'admin' && u.status === 'active' && ((v.role && v.role !== 'admin') || v.status === 'disabled' || (v.expires_at && expired({ expires_at: v.expires_at })));
       if (losesAdmin && (await activeAdmins(u.id)) === 0) throw bad('Keep at least one active admin account.', 'last_admin');

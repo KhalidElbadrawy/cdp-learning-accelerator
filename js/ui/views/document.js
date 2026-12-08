@@ -218,7 +218,7 @@ export function documentHtml(d, init) {
     `<div class="facts" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:0">${fact('Tracking owner', d.measure.owner)}${fact('Baseline captured by', d.measure.baseline)}${fact('First readiness review', d.measure.review)}</div>`, 'avoid')}
 
   ${d.approvals ? sec('A5', T.secA5Title, T.secA5Intro, `<table><thead><tr><th>Gate</th><th>Submitted by</th><th>Decision</th><th>Comment</th></tr></thead><tbody>
-      ${each(d.approvals, x => `<tr><td><b>${esc(x.gate)}</b></td><td>${esc(x.submittedBy || '—')}<br><span class="muted">${esc(x.submittedAt || '')}</span></td>
+      ${each(d.approvals, x => `<tr><td><b>${esc(x.gate)}</b></td><td>${esc(x.submittedBy || '—')}<br><span class="muted">${esc(x.submittedAt || '')}</span>${x.reviewedBy ? `<br><span class="muted">Reviewed by ${esc(x.reviewedBy)}, ${esc(x.reviewedAt)}</span>` : ''}</td>
         <td>${x.status === 'approved' ? `${pill('Approved', 'ok')}<br><span class="muted">${esc(x.decidedBy)}${esc(x.as)}, ${esc(x.decidedAt)}</span>` : pill(x.statusText, 'wait')}</td><td>${esc(x.comment || '')}</td></tr>`)}</tbody></table>
       <div class="sign" style="margin-top:4mm"><div><b style="font-size:8.5pt">Vendor acknowledgement</b><span class="k">Name and role</span><span></span><span class="k">Signature</span><span></span><span class="k">Date</span><span></span></div></div>`, 'avoid')
     : sec('A5', T.secA5Title, '', `<div class="sign">${each(['Prepared by', 'Reviewed by', 'Approved by', 'Vendor acknowledgement'], k => `<div><b style="font-size:8.5pt">${k}</b><span class="k">Name and role</span><span></span><span class="k">Signature</span><span></span><span class="k">Date</span><span></span></div>`)}</div>`, 'avoid')}
