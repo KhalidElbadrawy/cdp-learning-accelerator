@@ -1,5 +1,5 @@
 {
-  "signIn": true,
+  "signIn": false,
   "approvals": false,
   "contentEditor": false
 }
