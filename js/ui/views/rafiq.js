@@ -2,6 +2,7 @@
 // Everything here renders nothing when Rafeeq is unavailable, so the app looks as before.
 import { esc, icon, each, when, levelChip } from '../dom.js';
 import { DOMAINS } from '../../rules/framework.js';
+import { ROBOT_SRC } from './auth.js';
 
 // Rafeeq's icon: a speech bubble (a companion you talk to) holding a spark (AI).
 export const rafiqIcon = (size = 16) => `<svg class="rq-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -11,8 +12,8 @@ export const rafiqIcon = (size = 16) => `<svg class="rq-icon" width="${size}" he
 export const rafiqR = (size = 16, cls = '') => `<svg class="rq-r ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path pathLength="1" d="M8 19V5h4.8a3.9 3.9 0 0 1 0 7.8H8l8.6 6.2" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 export const rafiqMark = (size = 22) => `<span class="rafiq-mark" style="width:${size}px;height:${size}px" aria-hidden="true">${rafiqR(Math.round(size * 0.62))}</span>`;
 
-// A suggestion card. `render(data)` draws the suggestions; an empty result says so.
-export function rafiqCard(s, task, { heading, intro, cta, render, isEmpty }) {
+// A suggestion card drawn inside the page (used for the lesson plan draft, which is too large for the bubble).
+export function rafiqInline(s, task, { heading, intro, cta, render, isEmpty }) {
   if (!s.rafiq || !s.rafiq.on) return '';
   const r = s.rafiq.results[task];
   const head = `<div class="rafiq-head">${rafiqMark()}<div class="stack" style="gap:0"><b>${esc(heading)}</b><span class="tiny">Suggested by Rafeeq · nothing changes until you accept</span></div>
@@ -24,6 +25,53 @@ export function rafiqCard(s, task, { heading, intro, cta, render, isEmpty }) {
   else if (isEmpty(r.data)) body = `<span class="small">Rafeeq has nothing to change here. It looks good as it is.</span>`;
   else body = render(r.data);
   return `<div class="rafiq-card" data-rafiq="${esc(task)}">${head}${body}</div>`;
+}
+
+// Suggestions for the current step are offered by the floating robot instead of cards in the page.
+// Views call rafiqCard() while they are drawn; the offers are collected and shown in the robot's bubble.
+let offers = [];
+const seenTips = new Set();
+export const resetOffers = () => { offers = []; };
+export function rafiqCard(s, task, opts) {
+  if (s.rafiq && s.rafiq.on) offers.push({ task, ...opts });
+  return '';
+}
+const offerKey = () => offers.map(o => o.task).join('|');
+function offerBody(s, o, lone, showIntro) {
+  const r = s.rafiq.results[o.task], t = esc(o.task);
+  const title = `<b class="rq-offer-title">${esc(o.heading)}</b>`;
+  if (!r) return `${title}${when(showIntro, `<p>${esc(o.intro)}</p>`)}<div><button class="btn small rafiq-btn" data-act="rafiq-run" data-task="${t}">${icon('spark', 14)} ${esc(o.cta)}</button></div>`;
+  if (r.status === 'loading') return `${title}<div class="row"><span class="spinner"></span><p>Give me a moment, I'm reading your initiative…</p></div>`;
+  const close = `<button class="btn small ghost" data-act="rafiq-dismiss" data-task="${t}">Close</button>`;
+  if (r.status === 'error') return `${title}<p style="color:var(--quantum-pale)">Sorry, that didn't work. ${esc(r.error)}</p><div class="row"><button class="btn small ghost" data-act="rafiq-run" data-task="${t}">Try again</button>${close}</div>`;
+  if (o.isEmpty(r.data)) return `${title}<p>I went through this and have nothing to change. It looks good as it is.</p><div>${close}</div>`;
+  return `${title}<p>Here is what I'd suggest. Nothing changes until you accept.</p>${o.render(r.data)}<div>${close}</div>`;
+}
+export function rafiqDock(s) {
+  if (!s.rafiq || !s.rafiq.on || !offers.length) return '';
+  const key = offerKey(), lone = offers.length === 1;
+  const busy = offers.some(o => s.rafiq.results[o.task]);
+  const open = busy || s.rafiq.dock === key;
+  const fresh = offers.filter(o => !s.rafiq.results[o.task]).length;
+  const hello = lone ? `Hi, I'm Rafeeq. I have an idea for this step.` : `Hi, I'm Rafeeq. I have ${offers.length} ideas for this step.`;
+  const body = offers.map((o, i) => `<div class="rq-offer" data-rafiq="${esc(o.task)}">${offerBody(s, o, lone, lone || i === 0 || o.intro !== offers[0].intro)}</div>`).join('');
+  return `<div class="rq-dock${open ? ' open' : ''}" data-key="${esc(key)}">
+    <div class="rq-bubble" role="dialog" aria-label="Rafeeq's suggestions">
+      <div class="rq-bubble-body"><p class="rq-hello">${esc(hello)}</p>${body}</div>
+    </div>
+    <button class="rq-bot" type="button" data-act="rafiq-dock" data-key="${esc(key)}" aria-expanded="${open}" aria-label="Rafeeq has ${fresh} suggestion${fresh === 1 ? '' : 's'} for this step">
+      <span class="rq-bot-fig"><img src="${ROBOT_SRC}" alt="" draggable="false"><i class="rq-eye"></i><i class="rq-eye r"></i></span>
+      ${when(fresh && !open && !seenTips.has(key), `<span class="rq-badge">${fresh}</span>`)}
+    </button>
+  </div>`;
+}
+// Once the robot has been hovered or focused on a step, its notification badge stays away.
+export function mountDock(root) {
+  const dock = root.querySelector('.rq-dock');
+  if (!dock) return;
+  const seen = () => { seenTips.add(dock.dataset.key); const b = dock.querySelector('.rq-badge'); if (b) b.remove(); };
+  dock.addEventListener('pointerenter', seen);
+  dock.addEventListener('focusin', seen);
 }
 
 const accept = (task, kind, idx, label = 'Accept') => `<button class="btn small rafiq-btn" data-act="rafiq-accept" data-task="${esc(task)}" data-kind="${kind}" data-idx="${idx}">${label}</button>`;

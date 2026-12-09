@@ -224,6 +224,9 @@ const FAKE = () => {
       // Business Needs: accept a measurable outcome and an extra process.
       await click('.nav button:has-text("Completed Initiatives")'); await click('text=Website Hub');
       await click('.phase[data-phase="define"]'); await click('.steps .step >> text=Business Needs');
+      await shot('17-rafiq-robot');
+      await page.hover('.rq-bot', { force: true });
+      await page.waitForTimeout(400); await shot('17-rafiq-hover');
       await click('button[data-act="rafiq-run"][data-task="needs"]');
       await page.waitForSelector('text=Cut publishing time');
       await shot('18-rafiq-needs');
@@ -231,18 +234,21 @@ const FAKE = () => {
       if (!(await page.inputValue('#need-outcome-0')).includes('Cut publishing time')) throw new Error('outcome not applied');
       // Proficiency: recommendations render with a reason per domain (not applied).
       await click('.steps .step >> text=Proficiency Level');
+      await page.hover('.rq-bot', { force: true });
+      await page.waitForTimeout(400); await shot('18-rafiq-prof-hover');
       await click('button[data-act="rafiq-run"][data-task^="prof:"]');
       await page.waitForSelector('text=Routine use.');
       await click('button[data-act="rafiq-dismiss"]');
       // Learning path: polish the wording, then revert.
       await click('.phase[data-phase="design"]'); await click('.steps .step >> text=Generate and Review Paths');
+      await page.hover('.rq-bot', { force: true });
       await click('button[data-act="rafiq-run"][data-task^="path:"]');
       await page.waitForSelector('text=A short, clear path');
       await click('button[data-act="rafiq-accept"][data-task^="path:"]');
       await page.waitForSelector('text=Wording suggested by Rafeeq');
       await shot('19-rafiq-path');
       await click('button[data-act="rafiq-revert-path"]');
-      await page.waitForSelector('button[data-act="rafiq-run"][data-task^="path:"]');
+      await page.waitForSelector('button[data-act="rafiq-run"][data-task^="path:"]', { state: 'attached' });
       // Lesson plan: draft, save, open a unit, and see it in the Design Document.
       await click('button[data-act="rafiq-run"][data-task^="lessons:"]');
       await page.waitForSelector('button:has-text("Save lesson plan")');

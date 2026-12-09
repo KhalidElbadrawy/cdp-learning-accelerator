@@ -10,7 +10,7 @@ import { suggestMapping, pathInsights } from '../../engine/suggest.js';
 import { generatePath, formatMinutes, weekStart, formatDate, itemTime } from '../../engine/paths.js';
 import { MODES, modeDeviations } from '../../engine/modes.js';
 import { flowHeader } from './shell.js';
-import { rafiqCard, renderClassify, renderMapping, renderPath, rafiqMark, renderSyllabus } from './rafiq.js';
+import { rafiqCard, rafiqInline, renderClassify, renderMapping, renderPath, rafiqMark, renderSyllabus } from './rafiq.js';
 import { applyPolish, unitSpecs, lessonBase } from '../../engine/rafiq.js';
 
 const confChip = c => ({ high: '<span class="chip done" style="padding:2px 8px">High</span>', medium: '<span class="chip info" style="padding:2px 8px">Medium</span>', low: '<span class="chip warn" style="padding:2px 8px">Low</span>', none: '<span class="chip warn" style="padding:2px 8px">None</span>' })[c] || '';
@@ -55,7 +55,7 @@ export function classifyView(s, init) {
     <div class="row">${each(byLevel, ([l, n]) => `<span class="chip ${lvlClass(l)}">${l}: ${n}</span>`)}${when(review, `<span class="chip warn">Needs review: ${review}</span>`)}</div>
     <div class="notice">${icon('info', 18, '#66BEFF')}<span style="flex:1"><b>How each activity was classified.</b> The tool reads the workbook's signal words and its own extended lists, checks phrases first, and, when an activity has no signal word, uses its platform role and process, then its action verb. Each row shows the reason.
       <br><span class="tiny">${conf('high')} high · ${conf('medium')} medium · ${conf('low')} low confidence${conf('none') ? ` · ${conf('none')} need your choice` : ''}. Low confidence rows are worth a quick check.</span></span></div>
-    ${rafiqCard(s, 'classify', { heading: 'Second opinion on unsure rows', intro: `Rafeeq reviews the ${tx.filter(t => t.auto.confidence === 'low' || t.auto.type === MANUAL_REVIEW).length} rows the rules are unsure about and suggests a content type for each.`, cta: 'Ask Rafeeq to review', render: renderClassify('classify'), isEmpty: d => !d.items.length })}
+    ${rafiqCard(s, 'classify', { heading: 'Second opinion on unsure rows', intro: `I can review the ${tx.filter(t => t.auto.confidence === 'low' || t.auto.type === MANUAL_REVIEW).length} rows the rules are unsure about and suggest a content type for each.`, cta: 'Ask Rafeeq to review', render: renderClassify('classify'), isEmpty: d => !d.items.length })}
     <div class="filters" role="tablist">${each([['all', 'All'], ['review', 'Needs review'], ['low', 'Low confidence'], ['changed', 'Changed by you']], ([k, l]) => `<button class="tab" role="tab" aria-selected="${filter === k}" data-act="ui" data-key="txFilter" data-val="${k}">${l}</button>`)}</div>
     <div class="table-wrap"><table class="data" style="min-width:1000px">
       <thead><tr><th>Activity</th><th>Process · role</th><th style="width:30%">Why</th><th>Confidence</th><th>Content type</th><th>Proficiency</th></tr></thead>
@@ -114,7 +114,7 @@ export function mapView(s, init) {
     <div class="stack" style="gap:6px"><span class="eyebrow">Create learning paths · Step 3 of 4</span><h2 class="h2">Map personas to activities</h2>
       <p class="lead">Tick which personas perform each platform role or activity. Ticking a role maps every activity with that role; untick a single activity to leave it out. An activity's own proficiency decides how it is taught. If it is above the persona's level, you decide what happens below.</p></div>
     ${suggestedMappingPanel(s, init, people)}
-    ${rafiqCard(s, 'map', { heading: 'Match roles to personas', intro: 'Rafeeq reads each platform role and its activities and suggests which personas perform it, beyond the built-in rules.', cta: 'Suggest with Rafeeq', render: renderMapping('map', k => (people.find(p => p.persona === k) || {}).title || k), isEmpty: d => !d.roles.length })}
+    ${rafiqCard(s, 'map', { heading: 'Match roles to personas', intro: 'I can read each platform role and its activities and suggest which personas perform it, beyond the built-in rules.', cta: 'Suggest with Rafeeq', render: renderMapping('map', k => (people.find(p => p.persona === k) || {}).title || k), isEmpty: d => !d.roles.length })}
     ${when(roles.length, () => `<div class="stack" style="gap:8px"><h3 class="h3">By platform role</h3>
       <div class="table-wrap"><table class="matrix"><thead><tr>${head.replace('<th></th>', '<th>Platform role</th>')}</tr></thead><tbody>
       ${each(roles, r => `<tr><td>${esc(r)} <span class="tiny">${plural(tx.filter(t => t.role === r).length, 'activity', 'activities')}</span></td>${each(people, x => `<td><input type="checkbox" class="check" data-chg="map-role" data-persona="${esc(x.persona)}" data-role="${esc(r)}" ${p.roleMap?.[x.persona]?.[r] ? 'checked' : ''} aria-label="${esc(x.title)} performs ${esc(r)}"></td>`)}</tr>`)}
@@ -237,7 +237,7 @@ export function pathsView(s, init) {
       ${when(ins.units.length, `<div class="grid-auto">${each(ins.units, (u, i) => `<div class="card tight"><span class="tiny">Learning unit ${i + 1}</span><b style="font-weight:500">${esc(u.title)}</b><span class="small">${esc(u.why)}</span><span class="tiny">${esc(u.kind === 'fixed' ? u.detail : u.transactions.join(' · '))}</span></div>`)}</div>`)}
       ${ins.gaps.length ? `<div class="stack" style="gap:4px"><b style="font-weight:500;font-size:13px">Gaps and risks</b>${each(ins.gaps, x => `<span class="small">• ${esc(x)}</span>`)}</div>` : '<span class="small" style="color:#9fdc8a">No gaps found: every level has learning and assessment, and no step is overly long.</span>'}
       <span class="tiny">The first units are the awareness and role microlearning every persona takes; the rest group the activities by process, simplest first. The narrative and units go into the Design Document.</span>
-      ${when(!ins.polished, () => rafiqCard(s, 'path:' + cur.persona, { heading: 'Polish the wording', intro: 'Rafeeq rewrites the narrative and gives the learning units clearer titles for the Design Document. Every fact stays the same.', cta: 'Polish with Rafeeq', render: renderPath('path:' + cur.persona), isEmpty: d => !d.narrative && !d.units.length }))}
+      ${when(!ins.polished, () => rafiqCard(s, 'path:' + cur.persona, { heading: 'Polish the wording', intro: 'I can rewrite the narrative and give the learning units clearer titles for the Design Document. Every fact stays the same.', cta: 'Polish with Rafeeq', render: renderPath('path:' + cur.persona), isEmpty: d => !d.narrative && !d.units.length }))}
     </div>
 
     ${lessonPlanCard(s, init, cur, path, rawIns)}
@@ -296,7 +296,7 @@ function lessonPlanCard(s, init, cur, path, rawIns) {
   const open = (s.ui.lessonOpen || {});
   const draft = s.rafiq?.results?.[task];
   const intro = 'Rafeeq turns each learning unit into a course-style plan: outcomes, short lessons in varied formats, the activities each lesson covers, the learning mode used and how the unit is assessed.';
-  const draftCard = rafiqCard(s, task, { heading: saved ? 'New lesson plan draft' : 'Design the lesson plan', intro, cta: 'Design with Rafeeq',
+  const draftCard = rafiqInline(s, task, { heading: saved ? 'New lesson plan draft' : 'Design the lesson plan', intro, cta: 'Design with Rafeeq',
     render: d => `${renderSyllabus(d.units, open['draft:' + cur.persona], 'draft:' + cur.persona)}<div class="row"><button class="btn small rafiq-btn" data-act="rafiq-accept" data-task="${esc(task)}" data-kind="all">Save lesson plan</button></div>`,
     isEmpty: d => !d.units.length });
   return `<div class="card">

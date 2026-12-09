@@ -12,7 +12,7 @@ import { handoffView } from './ui/views/handoff.js';
 import { canOpen } from './engine/initiative.js';
 import { esc } from './ui/dom.js';
 import { wireJourneys } from './ui/journey.js';
-import { askPanel, fabMarkup } from './ui/views/rafiq.js';
+import { askPanel, fabMarkup, resetOffers, rafiqDock, mountDock } from './ui/views/rafiq.js';
 import { rafiqAvailable } from './services/rafiq.js';
 import { checkSession } from './services/session.js';
 import { loginView, passwordView } from './ui/views/auth.js';
@@ -116,14 +116,17 @@ function paint(s) {
   const entering = s.screen !== shownScreen;
   shownScreen = s.screen;
   const a = document.activeElement, focusId = a && a.id, sel = focusId && 'selectionStart' in a ? [a.selectionStart, a.selectionEnd] : null;
-  const scrollers = [...root.querySelectorAll('.table-wrap, .paper-wrap, .journey')].map(x => x.scrollTop + ':' + x.scrollLeft);
+  resetOffers();
+  const scrollers = [...root.querySelectorAll('.table-wrap, .paper-wrap, .journey, .rq-bubble-body')].map(x => x.scrollTop + ':' + x.scrollLeft);
   root.innerHTML = `<div class="app">${sidebar(s)}<div class="main-col">${mobileNav(s)}${topbar(s, active())}<main id="main" class="${entering ? 'enter' : ''}">${view(s)}</main></div></div>
+    ${rafiqDock(s)}
     ${askPanel(s)}
     ${s.toast ? `<div class="toast" role="status">${esc(s.toast)}</div>` : ''}`;
-  [...root.querySelectorAll('.table-wrap, .paper-wrap, .journey')].forEach((x, i) => { const v = scrollers[i]; if (v) { const [t, l] = v.split(':'); x.scrollTop = +t; x.scrollLeft = +l; } });
+  [...root.querySelectorAll('.table-wrap, .paper-wrap, .journey, .rq-bubble-body')].forEach((x, i) => { const v = scrollers[i]; if (v) { const [t, l] = v.split(':'); x.scrollTop = +t; x.scrollLeft = +l; } });
   applyPermissions(root);
   wireJourneys(root);
   syncFab(s);
+  mountDock(root);
   const log = document.getElementById('rafiq-log');
   if (log) log.scrollTop = log.scrollHeight;
   if (focusId) {

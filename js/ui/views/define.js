@@ -29,7 +29,7 @@ export function needsView(s, init) {
     </div>
     ${listField('outcome', 'Business outcome(s)', 'Outcome', 'A change in entity performance this platform must deliver', 'Another business outcome', n.outcome)}
     ${listField('processes', 'Critical process(es)', 'Process', 'An end-to-end process the platform supports, for example Content request and approval', 'Another end-to-end process', n.processes)}
-    ${(() => rafiqCard(s, 'needs', { heading: 'Sharpen the business needs', intro: 'Rafeeq can make each outcome measurable and suggest critical processes you may have missed.', cta: 'Suggest with Rafeeq', render: renderNeeds('needs'), isEmpty: d => !d.outcomes.length && !d.processes.length }))()}
+    ${(() => rafiqCard(s, 'needs', { heading: 'Sharpen the business needs', intro: 'I can make each outcome measurable and suggest critical processes you may have missed.', cta: 'Suggest with Rafeeq', render: renderNeeds('needs'), isEmpty: d => !d.outcomes.length && !d.processes.length }))()}
     <hr class="divider">
     <div class="row between">
       <span class="small">${g.needs ? 'All four inputs are complete.' : 'All four inputs are required before Persona Selection opens.'}</span>
@@ -70,7 +70,7 @@ export function personasView(s, init) {
         <button class="btn ghost small" style="align-self:flex-start" data-act="open-repo" data-persona="${esc(p)}">View persona profile ${icon('arrow', 13)}</button>
       </div>`;
     })}</div>
-    ${rafiqCard(s, 'personas', { heading: 'Which personas does this platform affect?', intro: 'Rafeeq reads the platform name, outcomes and processes and suggests the personas to select.', cta: 'Suggest personas', render: renderPersonas('personas'), isEmpty: d => !d.personas.length })}
+    ${rafiqCard(s, 'personas', { heading: 'Which personas does this platform affect?', intro: 'I can read the platform name, outcomes and processes and suggest the personas to select.', cta: 'Suggest personas', render: renderPersonas('personas'), isEmpty: d => !d.personas.length })}
     <hr class="divider">
     <div class="row between">
       <span class="small">${selected.length ? `${selected.length} of ${PERSONAS.length} personas selected` : 'No personas selected'}</span>
@@ -103,7 +103,7 @@ export function proficiencyView(s, init) {
       })()}
         <button class="link" data-act="open-repo" data-persona="${esc(row.persona)}">View persona profile →</button></div>
     </div>
-    ${rafiqCard(s, 'prof:' + row.persona, { heading: `Recommended levels for ${personaTitle(row.persona)}`, intro: 'Rafeeq recommends a level for each domain for this platform, with a reason, so you can compare it with your answers.', cta: 'Recommend levels', render: renderProficiency('prof:' + row.persona), isEmpty: d => !Object.keys(d.domains).length })}
+    ${rafiqCard(s, 'prof:' + row.persona, { heading: `Recommended levels for ${personaTitle(row.persona)}`, intro: 'I can recommend a level for each domain for this platform, with a reason, so you can compare it with your answers.', cta: 'Recommend levels', render: renderProficiency('prof:' + row.persona), isEmpty: d => !Object.keys(d.domains).length })}
     <div class="grid-auto" style="grid-template-columns:repeat(auto-fit,minmax(360px,1fr))">${each(DOMAINS, d => {
       const a = row.answers[d.key] || [];
       const level = row.levels[d.key];

@@ -6,6 +6,7 @@ export const brand = `<div class="auth-brand"><b>CDP</b> Learning Accelerator<sv
 
 // The mascot (Rafeeq): generated artwork with a blank visor; the eyes are drawn here and driven by
 // js/ui/loginMascot.js (they follow typing, close for a hidden password, look away from a shown one).
+export const ROBOT_SRC = 'assets/rafeeq.webp';
 const eye = x => `<g transform="translate(${x} 178)"><g class="eye"><rect class="eye-open" x="-17" y="-27" width="34" height="54" rx="17"></rect><path class="eye-happy" d="M-24 10 Q0 -22 24 10"></path></g></g>`;
 const orbitDelay = () => -(Date.now() % 600000) / 1000;   // keeps the motion continuous across redraws
 export function mascot() {
@@ -18,7 +19,7 @@ export function mascot() {
     </svg>
     <div class="mascot" id="mascot" data-mood="idle">
       <div class="mascot-tilt">
-        <img src="assets/rafeeq.webp" alt="" width="774" height="698" draggable="false">
+        <img src="${ROBOT_SRC}" alt="" width="774" height="698" draggable="false">
         <span class="mascot-core"></span>
         <svg class="mascot-face" viewBox="0 0 774 698">
           <defs><filter id="eye-glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="7" result="b"></feGaussianBlur><feMerge><feMergeNode in="b"></feMergeNode><feMergeNode in="b"></feMergeNode><feMergeNode in="SourceGraphic"></feMergeNode></feMerge></filter>

@@ -114,6 +114,7 @@ export const rafiqClicks = {
     else if (res) consume(task, res[0], res[1]);
   },
   'rafiq-dismiss': el => clearResult(el.dataset.task),
+  'rafiq-dock': el => { state.rafiq = { ...state.rafiq, dock: state.rafiq.dock === el.dataset.key ? null : el.dataset.key }; render(); },
   'lessons-remove': el => update(i => { const lessons = { ...(i.paths.lessons || {}) }; delete lessons[el.dataset.persona]; return { ...i, paths: { ...i.paths, lessons } }; }),
   'lesson-toggle': el => {
     const all = { ...(state.ui.lessonOpen || {}) }, k = el.dataset.key, i = Number(el.dataset.idx);
