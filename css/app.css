@@ -740,3 +740,8 @@ table.data td .field { min-width: 120px; }
 .nav button[aria-current="page"] { background: linear-gradient(90deg, rgba(0,149,255,.22), rgba(108,99,255,.14)); border-color: rgba(102,190,255,.4); }
 .donut { box-shadow: 0 0 34px -8px rgba(0,149,255,.6); }
 .input:focus, .select:focus, .textarea:focus { box-shadow: 0 0 0 4px rgba(0,149,255,.18), 0 10px 30px -16px rgba(0,149,255,.8); }
+
+/* Dashboard: the four counts in one row. */
+.stats.card { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; padding: 0; overflow: hidden; border-left: 1px solid rgba(255,255,255,.1); }
+.stats.card .stat { border-bottom: 0; } .stats.card .stat:last-child { border-right: 0; }
+@media (max-width: 900px) { .stats.card { grid-template-columns: repeat(2, minmax(0, 1fr)); } .stats.card .stat:nth-child(-n+2) { border-bottom: 1px solid var(--line-soft); } .stats.card .stat:nth-child(2n) { border-right: 0; } }

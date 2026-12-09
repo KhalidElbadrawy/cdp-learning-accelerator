@@ -143,7 +143,7 @@ export const clicks = {
       // The start date is captured when the initiative is registered; due is three weeks later.
       const now = new Date(), due = new Date(Date.now() + 21 * 864e5);
       update(x => ({ ...x, created: true, started: fmt(now), due: fmt(due) }));
-      say(`"${i.needs.name}" saved. It is now your current initiative on Home.`);
+      say(`"${i.needs.name}" saved. It is now your current initiative on the Dashboard.`);
     }
     go('personas');
   },

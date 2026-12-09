@@ -9,7 +9,7 @@ const STEPS = [
   { sel: '#save-chip', title: 'Saved as you go', text: 'A new initiative stays a draft until you save its Business Needs. After that, every change is saved for you.' },
   { sel: '.progress-chip', title: 'Your progress', text: 'This shows how much of the framework is complete for this initiative.' },
   { sel: '.bell', title: 'Notifications', text: 'Approvals waiting for you and initiatives past their due date appear here.' },
-  { sel: '.side .nav', title: 'Find your work again', text: 'Home shows the current initiative. Ongoing and Completed list every initiative, with search and filters.' }
+  { sel: '.side .nav', title: 'Find your work again', text: 'The Dashboard shows where every initiative stands. Ongoing and Completed list every initiative, with search and filters.' }
 ];
 let box = null, at = 0, steps = [], timer = null;
 

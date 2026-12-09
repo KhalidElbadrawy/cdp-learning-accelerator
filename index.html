@@ -750,6 +750,11 @@ table.data td .field { min-width: 120px; }
 .donut { box-shadow: 0 0 34px -8px rgba(0,149,255,.6); }
 .input:focus, .select:focus, .textarea:focus { box-shadow: 0 0 0 4px rgba(0,149,255,.18), 0 10px 30px -16px rgba(0,149,255,.8); }
 
+/* Dashboard: the four counts in one row. */
+.stats.card { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; padding: 0; overflow: hidden; border-left: 1px solid rgba(255,255,255,.1); }
+.stats.card .stat { border-bottom: 0; } .stats.card .stat:last-child { border-right: 0; }
+@media (max-width: 900px) { .stats.card { grid-template-columns: repeat(2, minmax(0, 1fr)); } .stats.card .stat:nth-child(-n+2) { border-bottom: 1px solid var(--line-soft); } .stats.card .stat:nth-child(2n) { border-right: 0; } }
+
 </style>
 </head>
 <body>
@@ -5338,7 +5343,7 @@ const clicks = {
       // The start date is captured when the initiative is registered; due is three weeks later.
       const now = new Date(), due = new Date(Date.now() + 21 * 864e5);
       update(x => ({ ...x, created: true, started: fmt(now), due: fmt(due) }));
-      say(`"${i.needs.name}" saved. It is now your current initiative on Home.`);
+      say(`"${i.needs.name}" saved. It is now your current initiative on the Dashboard.`);
     }
     go('personas');
   },
@@ -5653,7 +5658,8 @@ const { PHASES } = __m["js/rules/framework.js"];
 const { FLOW, gates, canOpen, phaseStates, summary } = __m["js/engine/initiative.js"];
 const { saveLabel } = __m["js/ui/store.js"];
 const NAV = [
-  { id: 'dash', label: 'Home', icon: 'home' },
+  { id: 'home', label: 'Home', icon: 'home', act: 'show-landing' },
+  { id: 'dash', label: 'Dashboard', icon: 'layers' },
   { id: 'ongoing', label: 'Ongoing Initiatives', icon: 'clock' },
   { id: 'done', label: 'Completed Initiatives', icon: 'check' }
 ];
@@ -5663,7 +5669,7 @@ const NAV = [
 const BOOT = typeof performance !== 'undefined' ? performance.now() : 0;
 
 const TITLES = {
-  dash: 'Home', ongoing: 'Ongoing Initiatives', done: 'Completed Initiatives', repo: 'Persona Profile',
+  dash: 'Dashboard', ongoing: 'Ongoing Initiatives', done: 'Completed Initiatives', repo: 'Persona Profile',
   needs: 'Business Needs', personas: 'Persona Selection', proficiency: 'Proficiency Level', capability: 'Capability Architecture',
   pathedit: 'Edit Learning Path', admin: 'Admin panel', password: 'Change password', approvals: 'Approvals', framework: 'Framework content',
   learning: 'Learning Modes', assess: 'Assessment Modes', evidence: 'Readiness Evidence',
@@ -5708,22 +5714,22 @@ function bell(s) {
 function sidebar(s) {
   return `<aside class="side" aria-label="Main navigation">
     <div class="brand">
-      <button class="brand-name" data-act="go" data-screen="dash" title="Go to Home"><b>CDP</b> Learning Accelerator<svg class="brand-mark" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="#66BEFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-2px;margin-left:8px;--bm-t:${-Math.round(performance.now() - BOOT)}ms" aria-hidden="true"><g class="bm-nudge"><path class="bm-line" d="M3 17.5 8.5 11l4 3.2L21 4.5"></path><path class="bm-head" d="M15.5 4.5H21v5.5"></path></g></svg></button>
+      <button class="brand-name" data-act="show-landing" title="Go to Home"><b>CDP</b> Learning Accelerator<svg class="brand-mark" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="#66BEFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-2px;margin-left:8px;--bm-t:${-Math.round(performance.now() - BOOT)}ms" aria-hidden="true"><g class="bm-nudge"><path class="bm-line" d="M3 17.5 8.5 11l4 3.2L21 4.5"></path><path class="bm-head" d="M15.5 4.5H21v5.5"></path></g></svg></button>
       <p class="tagline">The learning design tool that turns every CDP initiative into a ready, capable workforce</p>
     </div>
-    <nav class="nav">${each(navItems(s), n => `<button data-act="go" data-screen="${n.id}" ${s.screen === n.id ? 'aria-current="page"' : ''}>${icon(n.icon, 18)}<span>${n.label}</span>${badge(n.badge)}</button>`)}</nav>
+    <nav class="nav">${each(navItems(s), n => `<button data-act="${n.act || 'go'}" data-screen="${n.id}" ${s.screen === n.id ? 'aria-current="page"' : ''}>${icon(n.icon, 18)}<span>${n.label}</span>${badge(n.badge)}</button>`)}</nav>
     ${when(s.saveError, `<p class="storage-note"><span style="color:var(--quantum-pale)">${esc(s.saveError)}</span></p>`)}
-    <div class="side-foot"><button class="link small" data-act="tour-start">${icon('play', 14)} Take the tour</button><button class="link small" data-act="show-landing">${icon('info', 14)} About this tool</button></div>
+    <div class="side-foot"><button class="link small" data-act="tour-start">${icon('play', 14)} Take the tour</button></div>
   </aside>`;
 }
 
 function mobileNav(s) {
-  return `<nav class="mobile-nav" aria-label="Main navigation">${each(navItems(s), n => `<button data-act="go" data-screen="${n.id}" ${s.screen === n.id ? 'aria-current="page"' : ''}>${n.label}</button>`)}</nav>`;
+  return `<nav class="mobile-nav" aria-label="Main navigation">${each(navItems(s), n => `<button data-act="${n.act || 'go'}" data-screen="${n.id}" ${s.screen === n.id ? 'aria-current="page"' : ''}>${n.label}</button>`)}</nav>`;
 }
 
 function topbar(s, init) {
   const flow = FLOW.some(f => f.screen === s.screen) || s.screen === 'pathedit';
-  const crumb = flow && init ? `${esc(init.needs.name || 'New initiative')} · ${esc(phaseOf(s.screen === 'pathedit' ? 'paths' : s.screen))} · ${esc(TITLES[s.screen] || '')}` : (s.screen === 'dash' ? 'CDP Learning Accelerator · Home' : ['admin', 'password', 'framework'].includes(s.screen) ? 'Account' : s.screen === 'approvals' ? 'Approvals' : 'Initiatives');
+  const crumb = flow && init ? `${esc(init.needs.name || 'New initiative')} · ${esc(phaseOf(s.screen === 'pathedit' ? 'paths' : s.screen))} · ${esc(TITLES[s.screen] || '')}` : (s.screen === 'dash' ? 'CDP Learning Accelerator · Dashboard' : ['admin', 'password', 'framework'].includes(s.screen) ? 'Account' : s.screen === 'approvals' ? 'Approvals' : 'Initiatives');
   return `<header class="topbar">
     <div class="topbar-left">
       ${when(s.screen !== 'dash', `<button class="btn ghost small" data-act="back" aria-label="Back to the previous page">${icon('back', 15)}<span>Back</span></button>`)}
@@ -5797,7 +5803,7 @@ return { TITLES, notifications, sidebar, mobileNav, topbar, phaseStepper, stepBa
 
 // ---- js/ui/views/home.js ----
 __m["js/ui/views/home.js"] = (function () {
-// Home dashboard and the Ongoing / Completed initiative lists.
+// The Dashboard (initiatives at a glance) and the Ongoing / Completed initiative lists. Home is the landing page.
 const { esc, icon, each, when, plural } = __m["js/ui/dom.js"];
 const { approvalLabel } = __m["js/ui/views/approvals.js"];
 const { summary } = __m["js/engine/initiative.js"];
@@ -5805,15 +5811,6 @@ const { phaseStepper } = __m["js/ui/views/shell.js"];
 const { formatDate } = __m["js/engine/paths.js"];
 const sorted = list => [...list].sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
 const dot = sum => (sum.atRisk ? 'var(--quantum)' : (sum.done ? 'var(--done)' : 'var(--blue)'));
-
-function mark() {
-  return `<div class="mark" aria-hidden="true">
-    <span class="glow"></span><span class="pulse"></span><span class="pulse b"></span>
-    <span class="orbit"><span class="sat" style="top:-4px;left:50%;width:8px;height:8px;margin-left:-4px;background:#66BEFF;box-shadow:0 0 12px rgba(0,149,255,.95)"></span><span class="sat" style="bottom:-3px;left:50%;width:6px;height:6px;margin-left:-3px;background:#E943E9;box-shadow:0 0 10px rgba(233,67,233,.85)"></span></span>
-    <span class="orbit in"><span class="sat" style="top:50%;right:-3.5px;width:7px;height:7px;margin-top:-3.5px;background:#8F88FF;box-shadow:0 0 10px rgba(108,99,255,.9)"></span></span>
-    <img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgeG1sbnM6YzJwYT0iaHR0cDovL2MycGEub3JnL21hbmlmZXN0Ij4KICA8ZGVmcz4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0ib3JiIiB4MT0iMC4xNSIgeTE9IjAuMDUiIHgyPSIwLjg1IiB5Mj0iMSI+CiAgICAgIDxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzdBQ0JGRiI+PC9zdG9wPgogICAgICA8c3RvcCBvZmZzZXQ9IjAuMzIiIHN0b3AtY29sb3I9IiMwMDk1RkYiPjwvc3RvcD4KICAgICAgPHN0b3Agb2Zmc2V0PSIwLjY4IiBzdG9wLWNvbG9yPSIjMTU1MkM5Ij48L3N0b3A+CiAgICAgIDxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzBDMUIyQyI+PC9zdG9wPgogICAgPC9saW5lYXJHcmFkaWVudD4KICAgIDxyYWRpYWxHcmFkaWVudCBpZD0ic3BlY3VsYXIiIGN4PSIwLjMyIiBjeT0iMC4yNCIgcj0iMC40MiI+CiAgICAgIDxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iI0ZGRkZGRiIgc3RvcC1vcGFjaXR5PSIwLjkiPjwvc3RvcD4KICAgICAgPHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjRkZGRkZGIiBzdG9wLW9wYWNpdHk9IjAiPjwvc3RvcD4KICAgIDwvcmFkaWFsR3JhZGllbnQ+CiAgICA8cmFkaWFsR3JhZGllbnQgaWQ9InJpbSIgY3g9IjAuNSIgY3k9IjAuNSIgcj0iMC41Ij4KICAgICAgPHN0b3Agb2Zmc2V0PSIwLjcyIiBzdG9wLWNvbG9yPSIjRkZGRkZGIiBzdG9wLW9wYWNpdHk9IjAiPjwvc3RvcD4KICAgICAgPHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjOUJEOEZGIiBzdG9wLW9wYWNpdHk9IjAuNzUiPjwvc3RvcD4KICAgIDwvcmFkaWFsR3JhZGllbnQ+CiAgICA8cmFkaWFsR3JhZGllbnQgaWQ9ImhhbG8iIGN4PSIwLjUiIGN5PSIwLjUyIiByPSIwLjUiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAuNDIiIHN0b3AtY29sb3I9IiMwMDk1RkYiIHN0b3Atb3BhY2l0eT0iMC41Ij48L3N0b3A+CiAgICAgIDxzdG9wIG9mZnNldD0iMC43NSIgc3RvcC1jb2xvcj0iIzZDNjNGRiIgc3RvcC1vcGFjaXR5PSIwLjE2Ij48L3N0b3A+CiAgICAgIDxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzAwOTVGRiIgc3RvcC1vcGFjaXR5PSIwIj48L3N0b3A+CiAgICA8L3JhZGlhbEdyYWRpZW50PgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJpdm9yeSIgeDE9IjAuMSIgeTE9IjAiIHgyPSIwLjkiIHkyPSIxIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjRkZGRkZGIj48L3N0b3A+CiAgICAgIDxzdG9wIG9mZnNldD0iMC42IiBzdG9wLWNvbG9yPSIjRjJGOEZGIj48L3N0b3A+CiAgICAgIDxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI0JGRENGMiI+PC9zdG9wPgogICAgPC9saW5lYXJHcmFkaWVudD4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0iY2FwRGFyayIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjEiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNFN0YyRkIiPjwvc3RvcD4KICAgICAgPHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjOUNCRkRBIj48L3N0b3A+CiAgICA8L2xpbmVhckdyYWRpZW50PgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJ0cmFpbCIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjAiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiM2NkJFRkYiIHN0b3Atb3BhY2l0eT0iMCI+PC9zdG9wPgogICAgICA8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiM5QkQ4RkYiIHN0b3Atb3BhY2l0eT0iMC45NSI+PC9zdG9wPgogICAgPC9saW5lYXJHcmFkaWVudD4KICA8L2RlZnM+CgogIDxjaXJjbGUgY3g9IjI1NiIgY3k9IjI2MiIgcj0iMjM4IiBmaWxsPSJ1cmwoI2hhbG8pIj48L2NpcmNsZT4KCiAgCiAgPHBhdGggZD0iTTQwIDM3MiBIMTUwIiBzdHJva2U9InVybCgjdHJhaWwpIiBzdHJva2Utd2lkdGg9IjE0IiBzdHJva2UtbGluZWNhcD0icm91bmQiIG9wYWNpdHk9IjAuNTUiPjwvcGF0aD4KICA8cGF0aCBkPSJNNzQgNDE0IEgxOTYiIHN0cm9rZT0idXJsKCN0cmFpbCkiIHN0cm9rZS13aWR0aD0iMTIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgb3BhY2l0eT0iMC40Ij48L3BhdGg+CiAgPHBhdGggZD0iTTIwIDMyNiBIMTA0IiBzdHJva2U9InVybCgjdHJhaWwpIiBzdHJva2Utd2lkdGg9IjEwIiBzdHJva2UtbGluZWNhcD0icm91bmQiIG9wYWNpdHk9IjAuMyI+PC9wYXRoPgoKICAKICA8Y2lyY2xlIGN4PSIyNzIiIGN5PSIyNzIiIHI9IjE2OCIgZmlsbD0idXJsKCNvcmIpIj48L2NpcmNsZT4KICA8Y2lyY2xlIGN4PSIyNzIiIGN5PSIyNzIiIHI9IjE2OCIgZmlsbD0idXJsKCNyaW0pIj48L2NpcmNsZT4KICA8ZWxsaXBzZSBjeD0iMjE0IiBjeT0iMTk2IiByeD0iOTYiIHJ5PSI3MCIgZmlsbD0idXJsKCNzcGVjdWxhcikiIG9wYWNpdHk9IjAuNyI+PC9lbGxpcHNlPgoKICAKICA8ZWxsaXBzZSBjeD0iMjcyIiBjeT0iMjcyIiByeD0iMTY4IiByeT0iNjIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0ZGRkZGRiIgc3Ryb2tlLW9wYWNpdHk9IjAuMjIiIHN0cm9rZS13aWR0aD0iMyI+PC9lbGxpcHNlPgogIDxlbGxpcHNlIGN4PSIyNzIiIGN5PSIyNzIiIHJ4PSI3MCIgcnk9IjE2OCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjRkZGRkZGIiBzdHJva2Utb3BhY2l0eT0iMC4xNiIgc3Ryb2tlLXdpZHRoPSIzIj48L2VsbGlwc2U+CiAgPGNpcmNsZSBjeD0iMjcyIiBjeT0iMTA0IiByPSI5IiBmaWxsPSIjRkZGRkZGIiBmaWxsLW9wYWNpdHk9IjAuOCI+PC9jaXJjbGU+CiAgPGNpcmNsZSBjeD0iNDA0IiBjeT0iMzMwIiByPSI3IiBmaWxsPSIjRkZGRkZGIiBmaWxsLW9wYWNpdHk9IjAuNiI+PC9jaXJjbGU+CiAgPGNpcmNsZSBjeD0iMTQ2IiBjeT0iMzE4IiByPSI2IiBmaWxsPSIjRkZGRkZGIiBmaWxsLW9wYWNpdHk9IjAuNSI+PC9jaXJjbGU+CgogIAogIDxwYXRoIGQ9Ik0xNjAgMzQ0IEwyMTYgMzAwIEwyNTggMzIyIEwzMzAgMjI2IiBmaWxsPSJub25lIiBzdHJva2U9IiNGRkZGRkYiIHN0cm9rZS1vcGFjaXR5PSIwLjkyIiBzdHJva2Utd2lkdGg9IjE1IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjwvcGF0aD4KICA8cGF0aCBkPSJNMjk2IDIxNiBIMzQwIFYyNjAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0ZGRkZGRiIgc3Ryb2tlLW9wYWNpdHk9IjAuOTIiIHN0cm9rZS13aWR0aD0iMTUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PC9wYXRoPgoKICAKICA8cGF0aCBkPSJNMjY2IDI2IEw0NDAgOTIgTDI2NiAxNTggTDkyIDkyIFoiIGZpbGw9InVybCgjaXZvcnkpIj48L3BhdGg+CiAgPHBhdGggZD0iTTI2NiAxNTggTDkyIDkyIEwyNjYgMjYgWiIgZmlsbD0iI0ZGRkZGRiIgZmlsbC1vcGFjaXR5PSIwLjM1Ij48L3BhdGg+CiAgPHBhdGggZD0iTTE2OCAxMjEgTDE2OCAxNzYgQzE2OCAxNzYgMjEwIDIwOCAyNjYgMjA4IEMzMjIgMjA4IDM2NCAxNzYgMzY0IDE3NiBMMzY0IDEyMSBMMjY2IDE1OCBaIiBmaWxsPSJ1cmwoI2NhcERhcmspIj48L3BhdGg+CiAgPHBhdGggZD0iTTQ0MCA5MiBWMTcyIiBzdHJva2U9IiNFQUY0RkQiIHN0cm9rZS13aWR0aD0iMTIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCI+PC9wYXRoPgogIDxjaXJjbGUgY3g9IjQ0MCIgY3k9IjE5MCIgcj0iMTciIGZpbGw9IiNFQUY0RkQiPjwvY2lyY2xlPgo8L3N2Zz4=" alt="">
-  </div>`;
-}
 
 // Shared database: initiatives still saved only in this browser can be moved into the shared space.
 function browserOnlyNotice(s) {
@@ -5866,21 +5863,16 @@ function homeView(s, init) {
   const sum = cur ? summary(cur) : null;
   return `<section class="stack" style="gap:20px">
     ${browserOnlyNotice(s)}
-    <div class="hero">
-      <div class="hero-text">
-        <span class="eyebrow">Common Digital Platforms</span>
-        <h2 class="hero-title" aria-label="Turn platform change into user adoption."><span class="hm" aria-hidden="true"><span class="hw" style="--i:0">Turn</span></span> <span class="hm" aria-hidden="true"><span class="hw" style="--i:1">platform</span></span> <span class="hm" aria-hidden="true"><span class="hw" style="--i:2">change</span></span> <span class="hm" aria-hidden="true"><span class="hw" style="--i:3">into</span></span> <span class="hm" aria-hidden="true"><span class="hw" style="--i:4">user</span></span> <span class="hm hl-wrap" aria-hidden="true"><span class="hl">adoption.<span class="hline"></span></span><span class="hbox"></span></span></h2>
-        <p class="lead">Define the people, capabilities and learning support every digital platform initiative needs, then turn its system activities into a learning path for each persona.</p>
-        <div class="row" style="gap:16px;margin-top:6px">
-          <button class="btn" data-act="start-new">Start a new initiative ${icon('arrow', 15)}</button>
-          ${when(cur, `<button class="link" data-act="continue">Resume active work →</button>`)}
-        </div>
-      </div>
-      ${mark()}
-      <div class="stats">${each(stats, x => `<button class="stat" data-act="go" data-screen="${x.to}" title="See ${esc(x.k.toLowerCase())}">
-        <span class="ic" style="background:${x.bg};color:${x.tone}">${icon(x.ic, 21)}</span>
-        <span><span class="v tabular">${x.v}</span><br><span class="k">${esc(x.k)}</span></span></button>`)}</div>
+    <div class="row between" style="align-items:flex-end">
+      <div class="stack" style="gap:6px"><span class="eyebrow">Common Digital Platforms</span>
+        <h2 style="font-size:22px">Initiatives at a glance</h2>
+        <p class="lead">Where every initiative stands, what needs attention, and the next step for each one.</p></div>
+      <div class="row" style="gap:16px">${when(cur, `<button class="link" data-act="continue">Resume active work →</button>`)}
+        <button class="btn" data-act="start-new">Start a new initiative ${icon('arrow', 15)}</button></div>
     </div>
+    <div class="stats card">${each(stats, x => `<button class="stat" data-act="go" data-screen="${x.to}" title="See ${esc(x.k.toLowerCase())}">
+      <span class="ic" style="background:${x.bg};color:${x.tone}">${icon(x.ic, 21)}</span>
+      <span><span class="v tabular">${x.v}</span><br><span class="k">${esc(x.k)}</span></span></button>`)}</div>
 
     <div class="card ci" style="border-color:rgba(0,149,255,.3)">
       ${cur ? `
@@ -6920,42 +6912,6 @@ function wireJourneys(root) {
 return { wireJourneys };
 })();
 
-// ---- js/ui/heroIntro.js ----
-__m["js/ui/heroIntro.js"] = (function () {
-// The Home headline's film-title entrance, run with the Web Animations API so it survives redraws:
-// the page redraws itself shortly after opening (initiatives load, Rafeeq connects), which would
-// cut a CSS animation short. Each redraw recreates the elements, so the animation is re-created
-// and jumped to the time already elapsed since Home opened.
-const HERO_INTRO_MS = 2600;
-const EASE_OUT = 'cubic-bezier(.16,1,.3,1)';
-
-function playHeroIntro(root, elapsed) {
-  if (typeof window === 'undefined' || !window.matchMedia || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const title = root.querySelector('.hero-title');
-  if (!title || typeof title.animate !== 'function') return;
-  const run = (el, keyframes, opts) => {
-    if (!el) return;
-    const a = el.animate(keyframes, { fill: 'both', ...opts });
-    a.currentTime = elapsed;
-  };
-  run(title, [{ letterSpacing: '.05em' }, { letterSpacing: '-.02em' }], { duration: 1600, easing: 'cubic-bezier(.2,.8,.2,1)' });
-  title.querySelectorAll('.hw').forEach((w, i) => run(w, [{ transform: 'translateY(110%)' }, { transform: 'translateY(0)' }], { duration: 850, delay: 100 + i * 90, easing: EASE_OUT }));
-  run(title.querySelector('.hl'), [{ opacity: 0 }, { opacity: 0, offset: 0.499 }, { opacity: 1, offset: 0.5 }, { opacity: 1 }], { duration: 800, delay: 750 });
-  run(title.querySelector('.hbox'), [
-    { transform: 'scaleX(0)', transformOrigin: 'left center' },
-    { transform: 'scaleX(1)', transformOrigin: 'left center', offset: 0.5 },
-    { transform: 'scaleX(1)', transformOrigin: 'right center', offset: 0.501 },
-    { transform: 'scaleX(0)', transformOrigin: 'right center' }
-  ], { duration: 800, delay: 750, easing: 'cubic-bezier(.7,0,.3,1)' });
-  run(title.querySelector('.hline'), [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 550, delay: 1550, easing: 'cubic-bezier(.3,.8,.3,1)' });
-  const text = title.parentElement;
-  const fade = (sel, delay) => run(text.querySelector(sel), [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 700, delay, easing: 'cubic-bezier(.2,.8,.2,1)' });
-  fade(':scope > .eyebrow', 0); fade(':scope > .lead', 1600); fade(':scope > .row', 1800);
-}
-
-return { HERO_INTRO_MS, playHeroIntro };
-})();
-
 // ---- js/ui/loginMascot.js ----
 __m["js/ui/loginMascot.js"] = (function () {
 // Drives the login mascot (Rafeeq). The artwork is a still image with a blank visor; this module sets
@@ -7067,7 +7023,7 @@ return { syncMascot, mountMascot, toggleShowPassword, greet, mountLanding };
 
 // ---- js/ui/views/landing.js ----
 __m["js/ui/views/landing.js"] = (function () {
-// The landing page: the first thing every visitor sees. Its buttons lead into the tool, or to the
+// Home: the landing page, the first thing every visitor sees. Its buttons lead into the tool, or to the
 // sign-in page when sign-in is switched on.
 const { esc, icon } = __m["js/ui/dom.js"];
 const { brand, mascot } = __m["js/ui/views/auth.js"];
@@ -7081,8 +7037,8 @@ const FEATURES = [
 ];
 const orbitDelay = () => -(Date.now() % 600000) / 1000;
 
-// "Sign in" only when sign-in is on and nobody is signed in; otherwise the button opens the tool.
-const landingEnterLabel = s => (s.auth && s.auth.mode === 'signed-out' ? 'Sign in' : 'Open the tool');
+// "Sign in" only when sign-in is on and nobody is signed in; otherwise the button opens the Dashboard.
+const landingEnterLabel = s => (s.auth && s.auth.mode === 'signed-out' ? 'Sign in' : 'Dashboard');
 
 function landingView(s) {
   return `<div class="landing">
@@ -7136,7 +7092,7 @@ const STEPS = [
   { sel: '#save-chip', title: 'Saved as you go', text: 'A new initiative stays a draft until you save its Business Needs. After that, every change is saved for you.' },
   { sel: '.progress-chip', title: 'Your progress', text: 'This shows how much of the framework is complete for this initiative.' },
   { sel: '.bell', title: 'Notifications', text: 'Approvals waiting for you and initiatives past their due date appear here.' },
-  { sel: '.side .nav', title: 'Find your work again', text: 'Home shows the current initiative. Ongoing and Completed list every initiative, with search and filters.' }
+  { sel: '.side .nav', title: 'Find your work again', text: 'The Dashboard shows where every initiative stands. Ongoing and Completed list every initiative, with search and filters.' }
 ];
 let box = null, at = 0, steps = [], timer = null;
 
@@ -7988,7 +7944,6 @@ const { handoffView } = __m["js/ui/views/handoff.js"];
 const { canOpen } = __m["js/engine/initiative.js"];
 const { esc } = __m["js/ui/dom.js"];
 const { wireJourneys } = __m["js/ui/journey.js"];
-const { playHeroIntro, HERO_INTRO_MS } = __m["js/ui/heroIntro.js"];
 const { askPanel, fabMarkup } = __m["js/ui/views/rafiq.js"];
 const { rafiqAvailable } = __m["js/services/rafiq.js"];
 const { checkSession } = __m["js/services/session.js"];
@@ -8062,7 +8017,7 @@ Object.assign(changes, authChanges);
 const FLOW_SCREENS = ['needs', 'personas', 'proficiency', 'capability', 'learning', 'assess', 'evidence', 'upload', 'classify', 'map', 'paths', 'pathedit', 'handoff'];
 
 const root = document.getElementById('app');
-let shownScreen = null, enteredAt = 0;
+let shownScreen = null;
 
 function view(s) {
   const init = active();
@@ -8073,7 +8028,7 @@ function view(s) {
   try { return fn({ ...s, screen }, init); }
   catch (e) {
     console.error(e);
-    return `<div class="notice warn" role="alert">This page could not be shown (${esc(e.message)}). Go back to Home and try again.</div>`;
+    return `<div class="notice warn" role="alert">This page could not be shown (${esc(e.message)}). Go back to the Dashboard and try again.</div>`;
   }
 }
 
@@ -8091,7 +8046,6 @@ function paint(s) {
   // Keep focus and caret position across re-renders.
   const entering = s.screen !== shownScreen;
   shownScreen = s.screen;
-  if (entering) enteredAt = performance.now();
   const a = document.activeElement, focusId = a && a.id, sel = focusId && 'selectionStart' in a ? [a.selectionStart, a.selectionEnd] : null;
   const scrollers = [...root.querySelectorAll('.table-wrap, .paper-wrap, .journey')].map(x => x.scrollTop + ':' + x.scrollLeft);
   root.innerHTML = `<div class="app">${sidebar(s)}<div class="main-col">${mobileNav(s)}${topbar(s, active())}<main id="main" class="${entering ? 'enter' : ''}">${view(s)}</main></div></div>
@@ -8100,8 +8054,6 @@ function paint(s) {
   [...root.querySelectorAll('.table-wrap, .paper-wrap, .journey')].forEach((x, i) => { const v = scrollers[i]; if (v) { const [t, l] = v.split(':'); x.scrollTop = +t; x.scrollLeft = +l; } });
   applyPermissions(root);
   wireJourneys(root);
-  const sinceEnter = performance.now() - enteredAt;
-  if (s.screen === 'dash' && sinceEnter < HERO_INTRO_MS) playHeroIntro(root, sinceEnter);
   syncFab(s);
   const log = document.getElementById('rafiq-log');
   if (log) log.scrollTop = log.scrollHeight;

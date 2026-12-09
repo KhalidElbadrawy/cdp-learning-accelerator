@@ -72,7 +72,7 @@ const FAKE = () => {
   try {
     await page.goto('http://app.test/index.html');
     await step('landing page opens the tool', async () => { await page.waitForSelector('.landing #mascot'); await shot('00-landing'); await click('[data-act="landing-enter"]'); });
-    await page.waitForSelector('.hero');
+    await page.waitForSelector('.stats');
     await shot('01-home-empty');
     await step('start new initiative', async () => { await click('button:has-text("Start a new initiative")'); await page.waitForSelector('#need-name'); });
     await step('business needs', async () => {
@@ -202,13 +202,13 @@ const FAKE = () => {
       require('fs').writeFileSync(path.join(OUT, 'document.html'), '<!doctype html><meta charset="utf-8"><body style="margin:0;background:#fff;width:794px;padding:24px">' + await page.$eval('.paper', e => e.innerHTML) + '</body>');
     });
     await step('home and lists', async () => {
-      await click('.nav button:has-text("Home")');
+      await click('.nav button:has-text("Dashboard")');
       await page.waitForSelector('text=Current initiative');
       await shot('15-home');
       await click('.nav button:has-text("Completed Initiatives")');
       await page.waitForSelector('text=Website Hub');
       await click('.nav button:has-text("Ongoing Initiatives")');
-      await click('.nav button:has-text("Home")');
+      await click('.nav button:has-text("Dashboard")');
       await click('button:has-text("Start a new initiative") >> nth=0');
       await page.fill('#need-name', 'HR Portal'); await page.fill('#need-goLive', '2027-03-01'); await page.fill('#need-outcome-0', 'x'); await page.fill('#need-processes-0', 'y');
       await click('button:has-text("Save and continue")');

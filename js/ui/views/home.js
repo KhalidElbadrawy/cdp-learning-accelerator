@@ -1,4 +1,4 @@
-// Home dashboard and the Ongoing / Completed initiative lists.
+// The Dashboard (initiatives at a glance) and the Ongoing / Completed initiative lists. Home is the landing page.
 import { esc, icon, each, when, plural } from '../dom.js';
 import { approvalLabel } from './approvals.js';
 import { summary } from '../../engine/initiative.js';
@@ -7,15 +7,6 @@ import { formatDate } from '../../engine/paths.js';
 
 const sorted = list => [...list].sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
 const dot = sum => (sum.atRisk ? 'var(--quantum)' : (sum.done ? 'var(--done)' : 'var(--blue)'));
-
-function mark() {
-  return `<div class="mark" aria-hidden="true">
-    <span class="glow"></span><span class="pulse"></span><span class="pulse b"></span>
-    <span class="orbit"><span class="sat" style="top:-4px;left:50%;width:8px;height:8px;margin-left:-4px;background:#66BEFF;box-shadow:0 0 12px rgba(0,149,255,.95)"></span><span class="sat" style="bottom:-3px;left:50%;width:6px;height:6px;margin-left:-3px;background:#E943E9;box-shadow:0 0 10px rgba(233,67,233,.85)"></span></span>
-    <span class="orbit in"><span class="sat" style="top:50%;right:-3.5px;width:7px;height:7px;margin-top:-3.5px;background:#8F88FF;box-shadow:0 0 10px rgba(108,99,255,.9)"></span></span>
-    <img src="assets/learning-mark.svg" alt="">
-  </div>`;
-}
 
 // Shared database: initiatives still saved only in this browser can be moved into the shared space.
 function browserOnlyNotice(s) {
@@ -68,21 +59,16 @@ export function homeView(s, init) {
   const sum = cur ? summary(cur) : null;
   return `<section class="stack" style="gap:20px">
     ${browserOnlyNotice(s)}
-    <div class="hero">
-      <div class="hero-text">
-        <span class="eyebrow">Common Digital Platforms</span>
-        <h2 class="hero-title" aria-label="Turn platform change into user adoption."><span class="hm" aria-hidden="true"><span class="hw" style="--i:0">Turn</span></span> <span class="hm" aria-hidden="true"><span class="hw" style="--i:1">platform</span></span> <span class="hm" aria-hidden="true"><span class="hw" style="--i:2">change</span></span> <span class="hm" aria-hidden="true"><span class="hw" style="--i:3">into</span></span> <span class="hm" aria-hidden="true"><span class="hw" style="--i:4">user</span></span> <span class="hm hl-wrap" aria-hidden="true"><span class="hl">adoption.<span class="hline"></span></span><span class="hbox"></span></span></h2>
-        <p class="lead">Define the people, capabilities and learning support every digital platform initiative needs, then turn its system activities into a learning path for each persona.</p>
-        <div class="row" style="gap:16px;margin-top:6px">
-          <button class="btn" data-act="start-new">Start a new initiative ${icon('arrow', 15)}</button>
-          ${when(cur, `<button class="link" data-act="continue">Resume active work →</button>`)}
-        </div>
-      </div>
-      ${mark()}
-      <div class="stats">${each(stats, x => `<button class="stat" data-act="go" data-screen="${x.to}" title="See ${esc(x.k.toLowerCase())}">
-        <span class="ic" style="background:${x.bg};color:${x.tone}">${icon(x.ic, 21)}</span>
-        <span><span class="v tabular">${x.v}</span><br><span class="k">${esc(x.k)}</span></span></button>`)}</div>
+    <div class="row between" style="align-items:flex-end">
+      <div class="stack" style="gap:6px"><span class="eyebrow">Common Digital Platforms</span>
+        <h2 style="font-size:22px">Initiatives at a glance</h2>
+        <p class="lead">Where every initiative stands, what needs attention, and the next step for each one.</p></div>
+      <div class="row" style="gap:16px">${when(cur, `<button class="link" data-act="continue">Resume active work →</button>`)}
+        <button class="btn" data-act="start-new">Start a new initiative ${icon('arrow', 15)}</button></div>
     </div>
+    <div class="stats card">${each(stats, x => `<button class="stat" data-act="go" data-screen="${x.to}" title="See ${esc(x.k.toLowerCase())}">
+      <span class="ic" style="background:${x.bg};color:${x.tone}">${icon(x.ic, 21)}</span>
+      <span><span class="v tabular">${x.v}</span><br><span class="k">${esc(x.k)}</span></span></button>`)}</div>
 
     <div class="card ci" style="border-color:rgba(0,149,255,.3)">
       ${cur ? `

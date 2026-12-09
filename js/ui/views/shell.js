@@ -6,7 +6,8 @@ import { FLOW, gates, canOpen, phaseStates, summary } from '../../engine/initiat
 import { saveLabel } from '../store.js';
 
 const NAV = [
-  { id: 'dash', label: 'Home', icon: 'home' },
+  { id: 'home', label: 'Home', icon: 'home', act: 'show-landing' },
+  { id: 'dash', label: 'Dashboard', icon: 'layers' },
   { id: 'ongoing', label: 'Ongoing Initiatives', icon: 'clock' },
   { id: 'done', label: 'Completed Initiatives', icon: 'check' }
 ];
@@ -16,7 +17,7 @@ const NAV = [
 const BOOT = typeof performance !== 'undefined' ? performance.now() : 0;
 
 export const TITLES = {
-  dash: 'Home', ongoing: 'Ongoing Initiatives', done: 'Completed Initiatives', repo: 'Persona Profile',
+  dash: 'Dashboard', ongoing: 'Ongoing Initiatives', done: 'Completed Initiatives', repo: 'Persona Profile',
   needs: 'Business Needs', personas: 'Persona Selection', proficiency: 'Proficiency Level', capability: 'Capability Architecture',
   pathedit: 'Edit Learning Path', admin: 'Admin panel', password: 'Change password', approvals: 'Approvals', framework: 'Framework content',
   learning: 'Learning Modes', assess: 'Assessment Modes', evidence: 'Readiness Evidence',
@@ -61,22 +62,22 @@ function bell(s) {
 export function sidebar(s) {
   return `<aside class="side" aria-label="Main navigation">
     <div class="brand">
-      <button class="brand-name" data-act="go" data-screen="dash" title="Go to Home"><b>CDP</b> Learning Accelerator<svg class="brand-mark" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="#66BEFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-2px;margin-left:8px;--bm-t:${-Math.round(performance.now() - BOOT)}ms" aria-hidden="true"><g class="bm-nudge"><path class="bm-line" d="M3 17.5 8.5 11l4 3.2L21 4.5"></path><path class="bm-head" d="M15.5 4.5H21v5.5"></path></g></svg></button>
+      <button class="brand-name" data-act="show-landing" title="Go to Home"><b>CDP</b> Learning Accelerator<svg class="brand-mark" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="#66BEFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-2px;margin-left:8px;--bm-t:${-Math.round(performance.now() - BOOT)}ms" aria-hidden="true"><g class="bm-nudge"><path class="bm-line" d="M3 17.5 8.5 11l4 3.2L21 4.5"></path><path class="bm-head" d="M15.5 4.5H21v5.5"></path></g></svg></button>
       <p class="tagline">The learning design tool that turns every CDP initiative into a ready, capable workforce</p>
     </div>
-    <nav class="nav">${each(navItems(s), n => `<button data-act="go" data-screen="${n.id}" ${s.screen === n.id ? 'aria-current="page"' : ''}>${icon(n.icon, 18)}<span>${n.label}</span>${badge(n.badge)}</button>`)}</nav>
+    <nav class="nav">${each(navItems(s), n => `<button data-act="${n.act || 'go'}" data-screen="${n.id}" ${s.screen === n.id ? 'aria-current="page"' : ''}>${icon(n.icon, 18)}<span>${n.label}</span>${badge(n.badge)}</button>`)}</nav>
     ${when(s.saveError, `<p class="storage-note"><span style="color:var(--quantum-pale)">${esc(s.saveError)}</span></p>`)}
-    <div class="side-foot"><button class="link small" data-act="tour-start">${icon('play', 14)} Take the tour</button><button class="link small" data-act="show-landing">${icon('info', 14)} About this tool</button></div>
+    <div class="side-foot"><button class="link small" data-act="tour-start">${icon('play', 14)} Take the tour</button></div>
   </aside>`;
 }
 
 export function mobileNav(s) {
-  return `<nav class="mobile-nav" aria-label="Main navigation">${each(navItems(s), n => `<button data-act="go" data-screen="${n.id}" ${s.screen === n.id ? 'aria-current="page"' : ''}>${n.label}</button>`)}</nav>`;
+  return `<nav class="mobile-nav" aria-label="Main navigation">${each(navItems(s), n => `<button data-act="${n.act || 'go'}" data-screen="${n.id}" ${s.screen === n.id ? 'aria-current="page"' : ''}>${n.label}</button>`)}</nav>`;
 }
 
 export function topbar(s, init) {
   const flow = FLOW.some(f => f.screen === s.screen) || s.screen === 'pathedit';
-  const crumb = flow && init ? `${esc(init.needs.name || 'New initiative')} · ${esc(phaseOf(s.screen === 'pathedit' ? 'paths' : s.screen))} · ${esc(TITLES[s.screen] || '')}` : (s.screen === 'dash' ? 'CDP Learning Accelerator · Home' : ['admin', 'password', 'framework'].includes(s.screen) ? 'Account' : s.screen === 'approvals' ? 'Approvals' : 'Initiatives');
+  const crumb = flow && init ? `${esc(init.needs.name || 'New initiative')} · ${esc(phaseOf(s.screen === 'pathedit' ? 'paths' : s.screen))} · ${esc(TITLES[s.screen] || '')}` : (s.screen === 'dash' ? 'CDP Learning Accelerator · Dashboard' : ['admin', 'password', 'framework'].includes(s.screen) ? 'Account' : s.screen === 'approvals' ? 'Approvals' : 'Initiatives');
   return `<header class="topbar">
     <div class="topbar-left">
       ${when(s.screen !== 'dash', `<button class="btn ghost small" data-act="back" aria-label="Back to the previous page">${icon('back', 15)}<span>Back</span></button>`)}

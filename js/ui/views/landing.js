@@ -1,4 +1,4 @@
-// The landing page: the first thing every visitor sees. Its buttons lead into the tool, or to the
+// Home: the landing page, the first thing every visitor sees. Its buttons lead into the tool, or to the
 // sign-in page when sign-in is switched on.
 import { esc, icon } from '../dom.js';
 import { brand, mascot } from './auth.js';
@@ -13,8 +13,8 @@ const FEATURES = [
 ];
 const orbitDelay = () => -(Date.now() % 600000) / 1000;
 
-// "Sign in" only when sign-in is on and nobody is signed in; otherwise the button opens the tool.
-export const landingEnterLabel = s => (s.auth && s.auth.mode === 'signed-out' ? 'Sign in' : 'Open the tool');
+// "Sign in" only when sign-in is on and nobody is signed in; otherwise the button opens the Dashboard.
+export const landingEnterLabel = s => (s.auth && s.auth.mode === 'signed-out' ? 'Sign in' : 'Dashboard');
 
 export function landingView(s) {
   return `<div class="landing">

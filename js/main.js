@@ -12,7 +12,6 @@ import { handoffView } from './ui/views/handoff.js';
 import { canOpen } from './engine/initiative.js';
 import { esc } from './ui/dom.js';
 import { wireJourneys } from './ui/journey.js';
-import { playHeroIntro, HERO_INTRO_MS } from './ui/heroIntro.js';
 import { askPanel, fabMarkup } from './ui/views/rafiq.js';
 import { rafiqAvailable } from './services/rafiq.js';
 import { checkSession } from './services/session.js';
@@ -87,7 +86,7 @@ Object.assign(changes, authChanges);
 const FLOW_SCREENS = ['needs', 'personas', 'proficiency', 'capability', 'learning', 'assess', 'evidence', 'upload', 'classify', 'map', 'paths', 'pathedit', 'handoff'];
 
 const root = document.getElementById('app');
-let shownScreen = null, enteredAt = 0;
+let shownScreen = null;
 
 function view(s) {
   const init = active();
@@ -98,7 +97,7 @@ function view(s) {
   try { return fn({ ...s, screen }, init); }
   catch (e) {
     console.error(e);
-    return `<div class="notice warn" role="alert">This page could not be shown (${esc(e.message)}). Go back to Home and try again.</div>`;
+    return `<div class="notice warn" role="alert">This page could not be shown (${esc(e.message)}). Go back to the Dashboard and try again.</div>`;
   }
 }
 
@@ -116,7 +115,6 @@ function paint(s) {
   // Keep focus and caret position across re-renders.
   const entering = s.screen !== shownScreen;
   shownScreen = s.screen;
-  if (entering) enteredAt = performance.now();
   const a = document.activeElement, focusId = a && a.id, sel = focusId && 'selectionStart' in a ? [a.selectionStart, a.selectionEnd] : null;
   const scrollers = [...root.querySelectorAll('.table-wrap, .paper-wrap, .journey')].map(x => x.scrollTop + ':' + x.scrollLeft);
   root.innerHTML = `<div class="app">${sidebar(s)}<div class="main-col">${mobileNav(s)}${topbar(s, active())}<main id="main" class="${entering ? 'enter' : ''}">${view(s)}</main></div></div>
@@ -125,8 +123,6 @@ function paint(s) {
   [...root.querySelectorAll('.table-wrap, .paper-wrap, .journey')].forEach((x, i) => { const v = scrollers[i]; if (v) { const [t, l] = v.split(':'); x.scrollTop = +t; x.scrollLeft = +l; } });
   applyPermissions(root);
   wireJourneys(root);
-  const sinceEnter = performance.now() - enteredAt;
-  if (s.screen === 'dash' && sinceEnter < HERO_INTRO_MS) playHeroIntro(root, sinceEnter);
   syncFab(s);
   const log = document.getElementById('rafiq-log');
   if (log) log.scrollTop = log.scrollHeight;
