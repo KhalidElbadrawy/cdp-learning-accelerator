@@ -31,6 +31,11 @@ export function rafiqInline(s, task, { heading, intro, cta, render, isEmpty }) {
 // Views call rafiqCard() while they are drawn; the offers are collected and shown in the robot's bubble.
 let offers = [];
 const seenTips = new Set();
+const nudged = new Set();
+let nudgeKey = null, idleTimer = 0, idleWired = false;
+const idleMs = () => (typeof window !== 'undefined' && window.__rqIdle) || 30000;   // tests shorten the wait
+export const clearNudge = () => { nudgeKey = null; };
+const nudgeMarkup = key => `<div class="rq-nudge" role="status"><p><b>Are you stuck?</b> I can help with this step.</p><div class="row"><button class="btn small rafiq-btn" data-act="rafiq-dock" data-key="${esc(key)}">Yes, show me</button><button class="btn small ghost" data-act="rafiq-nudge-off">No, thanks</button></div></div>`;
 export const resetOffers = () => { offers = []; };
 export function rafiqCard(s, task, opts) {
   if (s.rafiq && s.rafiq.on) offers.push({ task, ...opts });
@@ -55,7 +60,10 @@ export function rafiqDock(s) {
   const fresh = offers.filter(o => !s.rafiq.results[o.task]).length;
   const hello = lone ? `Hi, I'm Rafeeq. I have an idea for this step.` : `Hi, I'm Rafeeq. I have ${offers.length} ideas for this step.`;
   const body = offers.map((o, i) => `<div class="rq-offer" data-rafiq="${esc(o.task)}">${offerBody(s, o, lone, lone || i === 0 || o.intro !== offers[0].intro)}</div>`).join('');
-  return `<div class="rq-dock${open ? ' open' : ''}" data-key="${esc(key)}">
+  if (open && nudgeKey === key) nudgeKey = null;
+  const nudge = nudgeKey === key;
+  return `<div class="rq-dock${open ? ' open' : ''}${nudge ? ' nudge' : ''}" data-key="${esc(key)}">
+    ${nudge ? nudgeMarkup(key) : ''}
     <div class="rq-bubble" role="dialog" aria-label="Rafeeq's suggestions">
       <div class="rq-bubble-body"><p class="rq-hello">${esc(hello)}</p>${body}</div>
     </div>
@@ -67,9 +75,12 @@ export function rafiqDock(s) {
 }
 // Once the robot has been hovered or focused on a step, its notification badge stays away.
 export function mountDock(root) {
+  watchIdle();
   const dock = root.querySelector('.rq-dock');
   if (!dock) return;
-  const seen = () => { seenTips.add(dock.dataset.key); const b = dock.querySelector('.rq-badge'); if (b) b.remove(); };
+  const seen = () => {
+    seenTips.add(dock.dataset.key); const b = dock.querySelector('.rq-badge'); if (b) b.remove();
+  };
   dock.addEventListener('pointerenter', seen);
   dock.addEventListener('focusin', seen);
 }
@@ -180,4 +191,22 @@ export function renderSyllabus(units, open, key) {
       </div>`)}
     </div>`; })}
   </div>`;
+}
+
+// After 30 seconds without any mouse or keyboard activity the robot asks, once per step, whether the user is stuck.
+function idleNudge() {
+  const dock = document.querySelector('.rq-dock');
+  if (!dock || document.hidden) return;
+  const key = dock.dataset.key;
+  if (nudged.has(key) || dock.classList.contains('open') || dock.matches(':hover') || dock.querySelector('.rq-nudge')) return;
+  nudged.add(key); nudgeKey = key;
+  dock.classList.add('nudge');
+  dock.insertAdjacentHTML('afterbegin', nudgeMarkup(key));
+}
+export function watchIdle() {
+  if (idleWired) return;
+  idleWired = true;
+  const reset = () => { clearTimeout(idleTimer); idleTimer = setTimeout(idleNudge, idleMs()); };
+  ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev => document.addEventListener(ev, reset, { passive: true }));
+  reset();
 }

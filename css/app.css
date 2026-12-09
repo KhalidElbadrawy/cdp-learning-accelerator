@@ -779,3 +779,16 @@ table.data td .field { min-width: 120px; }
 main:has(~ .rq-dock), .app:has(~ .rq-dock) main { padding-bottom: 120px; }
 @media (max-width: 640px) { .rq-dock { right: 12px; } .rq-bot { width: 64px; } }
 @media print { .rq-dock { display: none; } }
+
+/* Floating Rafeeq: movement, and the "Are you stuck?" nudge after 30 seconds without activity */
+.rq-bot-fig { transform-origin: 50% 85%; animation: rq-wave 9s ease-in-out 3s infinite; }
+.rq-bot:hover .rq-bot-fig { animation: rq-wiggle .7s ease-in-out; }
+.rq-dock.nudge .rq-bot-fig { animation: rq-hop 1.5s ease-in-out infinite; }
+@keyframes rq-wave { 0%, 78%, 100% { transform: none; } 81% { transform: rotate(-13deg) translateY(-4px); } 85% { transform: rotate(11deg) translateY(-6px); } 89% { transform: rotate(-9deg) translateY(-4px); } 93% { transform: rotate(7deg) translateY(-2px); } 97% { transform: rotate(-3deg); } }
+@keyframes rq-wiggle { 0%, 100% { transform: none; } 25% { transform: rotate(-10deg) scale(1.06); } 60% { transform: rotate(9deg) scale(1.06); } }
+@keyframes rq-hop { 0%, 55%, 100% { transform: none; } 15% { transform: translateY(-14px) rotate(-8deg); } 30% { transform: translateY(0) rotate(6deg); } 42% { transform: translateY(-7px) rotate(-4deg); } }
+.rq-nudge { pointer-events: auto; display: flex; flex-direction: column; gap: 10px; width: min(290px, calc(100vw - 32px)); margin-bottom: 12px; padding: 14px 16px; border-radius: 18px 18px 6px 18px; border: 1px solid rgba(102,190,255,.5); background: rgba(14,20,36,.97); box-shadow: 0 24px 60px rgba(0,0,0,.6), 0 0 26px rgba(0,149,255,.25); animation: rq-pop .45s cubic-bezier(.2,.9,.3,1.3) both; transform-origin: bottom right; }
+.rq-nudge p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text); }
+.rq-nudge b { font-weight: 600; }
+@keyframes rq-pop { from { opacity: 0; transform: translateY(10px) scale(.85); } }
+.rq-dock.nudge .rq-bubble { display: none; }

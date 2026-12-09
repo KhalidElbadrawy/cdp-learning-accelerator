@@ -225,6 +225,12 @@ const FAKE = () => {
       await click('.nav button:has-text("Completed Initiatives")'); await click('text=Website Hub');
       await click('.phase[data-phase="define"]'); await click('.steps .step >> text=Business Needs');
       await shot('17-rafiq-robot');
+      // After a pause with no activity the robot asks whether the user is stuck.
+      await page.evaluate(() => { window.__rqIdle = 500; }); await page.mouse.move(300, 300);
+      await page.waitForSelector('.rq-nudge'); await page.waitForTimeout(500); await shot('17-rafiq-nudge');
+      await page.evaluate(() => { delete window.__rqIdle; });
+      await click('.rq-nudge button[data-act="rafiq-nudge-off"]');
+      if (await page.$('.rq-nudge')) throw new Error('nudge should close');
       await page.hover('.rq-bot', { force: true });
       await page.waitForTimeout(400); await shot('17-rafiq-hover');
       await click('button[data-act="rafiq-run"][data-task="needs"]');
