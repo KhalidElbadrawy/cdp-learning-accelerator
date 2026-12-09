@@ -203,6 +203,21 @@ export const clicks = {
     go('handoff');
   },
 
+  'list-clear': () => setUi({ listQ: '', listPhase: '' }),
+  // Opens the print dialog on the Design Document itself, where "Save as PDF" is a destination.
+  'print-doc': () => {
+    const i = active();
+    if (state.approvals.enabled && gateState(state, i.id, 'handoff').status !== 'approved') { say(`The Design Document can be saved once the ${gateName(state, i.id, 'handoff')} gate is approved.`); return; }
+    const doc = buildDocument(i);
+    doc.approvals = docApprovals(state, i.id);
+    document.getElementById('doc-print-frame')?.remove();
+    const f = document.createElement('iframe');
+    f.id = 'doc-print-frame'; f.title = 'Design Document'; f.setAttribute('aria-hidden', 'true');
+    f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+    f.srcdoc = documentFile(doc, i);
+    document.body.appendChild(f);
+    say('In the print window, choose "Save as PDF" as the printer.');
+  },
   'scroll-to': el => document.getElementById(el.dataset.target)?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
   'download-doc': async () => {
     const i = active();
@@ -239,6 +254,7 @@ export const clicks = {
 };
 
 export const changes = {
+  'list-ui': el => setUi({ [el.dataset.key]: el.value }),
   'toggle-persona': el => update(i => {
     const p = el.dataset.persona;
     const rows = el.checked ? (i.rows.some(r => r.persona === p) ? i.rows : [...i.rows, newRow(p)]) : i.rows.filter(r => r.persona !== p);
@@ -285,6 +301,7 @@ function typed(fn) {
 
 // Text inputs: saved as you type.
 export const inputs = {
+  'list-q': el => setUi({ listQ: el.value }),
   need: el => typed(i => ({ ...i, needs: { ...i.needs, [el.dataset.key]: el.value } })),
   list: el => typed(i => {
     const key = el.dataset.key, rows = String(i.needs[key] || '').split('\n');

@@ -49,7 +49,7 @@ export function setUi(patch) { state.ui = { ...state.ui, ...patch }; render(); }
 export function go(screen, { push = true } = {}) {
   if (push && state.screen !== screen) state.hist = [...state.hist.slice(-30), state.screen];
   state.screen = screen;
-  state.ui = { ...state.ui, confirmDelete: null, confirmReset: false, userMenu: false };
+  state.ui = { ...state.ui, confirmDelete: null, confirmReset: false, userMenu: false, bell: false };
   render();
   if (typeof window !== 'undefined') window.scrollTo?.(0, 0);
 }
@@ -107,19 +107,44 @@ export function updateById(id, fn) {
   return true;
 }
 
+// The "Saved" indicator in the top bar. It is updated in place, because typing saves without a redraw.
+const saveInfo = { state: 'idle' };
+export function saveLabel(init) {
+  if (!init) return null;
+  if (!init.created) return { state: 'draft', text: 'Draft: not saved yet' };
+  if (saveInfo.state === 'saving') return { state: 'saving', text: 'Saving…' };
+  if (saveInfo.state === 'error') return { state: 'error', text: 'Not saved' };
+  return { state: 'saved', text: saveInfo.state === 'saved' ? 'Saved' : 'All changes saved' };
+}
+function setSave(st) {
+  saveInfo.state = st;
+  if (typeof document === 'undefined') return;
+  const el = document.getElementById('save-chip'), l = saveLabel(active());
+  if (!el || !l) return;
+  el.dataset.state = l.state;
+  el.lastElementChild.textContent = l.text;
+}
+
 const timers = new Map();
 function scheduleSave(id) {
+  setSave('saving');
   clearTimeout(timers.get(id));
   timers.set(id, setTimeout(() => saveNow(id), 600));
 }
 // Saves anything still waiting when the page is closed or reloaded.
 if (typeof window !== 'undefined') window.addEventListener('pagehide', () => { [...timers.keys()].forEach(id => saveNow(id)); });
+// Leaving with work that cannot be saved (a new initiative before its Business Needs are saved, or a failed save) asks first.
+if (typeof window !== 'undefined') window.addEventListener('beforeunload', e => {
+  const d = state.draft;
+  const typedDraft = d && d.id === state.activeId && !d.created && String((d.needs && d.needs.name) || '').trim();
+  if (typedDraft || saveInfo.state === 'error') { e.preventDefault(); e.returnValue = ''; }
+});
 
 export async function saveNow(id) {
   timers.delete(id);
   const init = state.inits.find(x => x.id === id);
   if (!init || !state.repo) return;
-  try { await state.repo.save(init); if (state.saveError) { state.saveError = null; render(); } }
+  try { await state.repo.save(init); if (!timers.size) setSave('saved'); if (state.saveError) { state.saveError = null; render(); } }
   catch (e) {
     if (e.code === 'conflict') {
       // Someone else saved (or deleted) this initiative first: show their version, never overwrite it.
@@ -132,6 +157,7 @@ export async function saveNow(id) {
         state.saveError = 'Someone else deleted this initiative. You can bring it back from Recently deleted on the Ongoing Initiatives page.';
       }
     } else state.saveError = e.message || 'Saving failed.';
+    setSave('error');
     render();
   }
 }

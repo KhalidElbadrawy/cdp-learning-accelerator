@@ -3,6 +3,7 @@ import { esc, icon, each, when } from '../dom.js';
 import { userMenu } from './auth.js';
 import { PHASES } from '../../rules/framework.js';
 import { FLOW, gates, canOpen, phaseStates, summary } from '../../engine/initiative.js';
+import { saveLabel } from '../store.js';
 
 const NAV = [
   { id: 'dash', label: 'Home', icon: 'home' },
@@ -31,6 +32,32 @@ const navItems = s => [
 ];
 const badge = n => (n ? `<span class="nav-badge" aria-label="${n} waiting">${n}</span>` : '');
 
+// What needs this person's attention: submissions waiting for them, their returned gates, overdue initiatives.
+export function notifications(s) {
+  const out = [];
+  const ap = s.approvals || {};
+  if (ap.waiting) out.push({ tone: 'info', title: `${ap.waiting} ${ap.waiting === 1 ? 'submission is' : 'submissions are'} waiting for your decision`, sub: 'Open Approvals', act: 'go', screen: 'approvals' });
+  (s.inits || []).forEach(i => {
+    const st = (ap.byInitiative || {})[i.id] || {};
+    Object.keys(st).filter(k => st[k].status === 'returned').forEach(() => out.push({ tone: 'warn', title: `Returned for changes: ${i.needs.name || 'Untitled initiative'}`, sub: 'Open it to see the comment', act: 'open', id: i.id }));
+    if (summary(i).atRisk) out.push({ tone: 'warn', title: `Past its due date: ${i.needs.name || 'Untitled initiative'}`, sub: `Due ${i.due || ''}`, act: 'open', id: i.id });
+  });
+  return out;
+}
+function bell(s) {
+  const list = notifications(s), open = !!s.ui.bell;
+  return `<div class="user-menu">
+    <button class="bell" data-act="ui-toggle" data-key="bell" aria-expanded="${open}" aria-label="Notifications: ${list.length}">${icon('bell', 18)}${list.length ? `<span class="bell-n">${list.length}</span>` : ''}</button>
+    ${when(open, () => `<div class="user-pop card tight bell-pop" role="menu">
+      <b style="font-weight:500">Notifications</b>
+      ${list.length ? each(list.slice(0, 8), n => `<button class="menu-item note-item" role="menuitem" data-act="${n.act}" ${n.screen ? `data-screen="${n.screen}"` : ''} ${n.id ? `data-id="${esc(n.id)}"` : ''}>
+        <i class="note-dot ${n.tone}"></i><span><span style="display:block">${esc(n.title)}</span><span class="tiny">${esc(n.sub)}</span></span></button>`)
+        + (list.length > 8 ? `<span class="tiny">and ${list.length - 8} more</span>` : '')
+      : '<p class="small" style="margin:4px 0">You are all caught up. Approvals waiting for you and overdue initiatives appear here.</p>'}
+    </div>`)}
+  </div>`;
+}
+
 export function sidebar(s) {
   return `<aside class="side" aria-label="Main navigation">
     <div class="brand">
@@ -39,6 +66,7 @@ export function sidebar(s) {
     </div>
     <nav class="nav">${each(navItems(s), n => `<button data-act="go" data-screen="${n.id}" ${s.screen === n.id ? 'aria-current="page"' : ''}>${icon(n.icon, 18)}<span>${n.label}</span>${badge(n.badge)}</button>`)}</nav>
     ${when(s.saveError, `<p class="storage-note"><span style="color:var(--quantum-pale)">${esc(s.saveError)}</span></p>`)}
+    <div class="side-foot"><button class="link small" data-act="tour-start">${icon('play', 14)} Take the tour</button><button class="link small" data-act="show-landing">${icon('info', 14)} About this tool</button></div>
   </aside>`;
 }
 
@@ -55,7 +83,9 @@ export function topbar(s, init) {
       <div><div class="crumb">${crumb}</div><h1 class="page-title">${esc(flow ? 'New Initiative' : (TITLES[s.screen] || ''))}</h1></div>
     </div>
     <div class="row">
+      ${when(flow && init, () => { const l = saveLabel(init); return `<span class="save-chip" id="save-chip" data-state="${l.state}" role="status"><i></i><span>${esc(l.text)}</span></span>`; })}
       ${when(flow && init, () => `<span class="progress-chip">Framework progress <b class="tabular">${summary(init).pct}%</b></span>`)}
+      ${bell(s)}
       ${userMenu(s)}
     </div>
   </header>`;

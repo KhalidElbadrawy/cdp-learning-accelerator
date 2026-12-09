@@ -15,7 +15,7 @@ const CHIP = { Essential: ['#E3EAF1', '#33445A'], Proficient: ['#DDF0FF', '#0068
 const chip = l => { const c = CHIP[l] || ['#EEF1F5', '#5B6878']; return `<span class="c" style="background:${c[0]};color:${c[1]}">${esc(l || 'Pending')}</span>`; };
 const pill = (text, tone) => `<span class="pill ${tone}">${esc(text)}</span>`;
 const notSet = '<span class="ns">Not set</span>';
-const sec = (n, title, intro, body, cls = '') => `<section class="sec ${cls}"><h2>${n ? `<span>${n}</span>` : ''}${esc(title)}</h2>${intro ? `<p class="intro">${esc(intro)}</p>` : ''}${body}</section>`;
+const sec = (n, title, intro, body, cls = '') => `<section class="sec ${cls}"${n ? ` id="idd-${n}"` : ''}><h2>${n ? `<span>${n}</span>` : ''}${esc(title)}</h2>${intro ? `<p class="intro">${esc(intro)}</p>` : ''}${body}</section>`;
 const part = (label, title, reader) => `<div class="part"><span>${esc(label)}</span><b>${esc(title)}</b><em>${esc(reader)}</em></div>`;
 const STEP_COLOR = { understand: '#9AA6B4', role: '#9AA6B4', build: '#0095FF', confidence: '#6C63FF', prove: '#A02B93', sustain: '#10213A' };
 
@@ -50,6 +50,12 @@ export const DOC_CSS = `
 .idd .part b{font-size:12pt}
 .idd .part em{margin-left:auto;font-style:normal;font-size:8pt;color:rgba(255,255,255,.7)}
 .idd .sec{margin-top:6mm}
+.idd .toc{margin-top:6mm;padding:4mm 5mm;border:1px solid #DDE3EC;border-radius:3mm;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2mm 6mm}
+.idd .toc>b{grid-column:1/-1;font-size:11pt}
+.idd .toc div{display:flex;flex-direction:column;gap:1mm}
+.idd .toc .tp{font-size:7.5pt;font-weight:700;color:#0068B3;text-transform:uppercase;letter-spacing:.04em;margin-bottom:.5mm}
+.idd .toc a{display:flex;gap:2mm;font-size:8.5pt;color:#14202E;text-decoration:none}
+.idd .toc a i{font-style:normal;font-weight:700;color:#5B6878;min-width:6mm}
 .idd h2{margin:0;font-size:13pt;font-weight:700;break-after:avoid}
 .idd h2 span{color:#0095FF;margin-right:2.5mm}
 .idd .intro{margin:1mm 0 3mm;font-size:8.5pt;color:#5B6878}
@@ -165,6 +171,11 @@ export function documentHtml(d, init) {
     <table style="margin-top:4mm"><thead><tr><th>Persona</th><th>Level</th><th style="text-align:right">Activities</th><th style="text-align:right">Learning time</th><th style="text-align:right">Assessments</th><th>Recognition</th></tr></thead><tbody>
     ${each(d.personaRows, r => `<tr><td><b>${esc(r.title)}</b></td><td>${chip(r.prof)}</td><td style="text-align:right">${r.activities}</td><td style="text-align:right">${r.time ? esc(r.time) : '<span class="ns">Path not generated</span>'}</td><td style="text-align:right">${r.assess}</td><td>${esc(r.recognition || '—')}</td></tr>`)}</tbody></table>`, 'avoid')}
 
+  <nav class="toc avoid" aria-label="Contents"><b>Contents</b>
+    ${each([[T.partALabel, T.partATitle, [['01', T.sec01Title], ['02', T.sec02Title]]], [T.partBLabel, T.partBTitle, [['03', T.sec03Title]]],
+      [T.appendixLabel, T.appendixTitle, [['A1', T.secA1Title], ['A2', T.secA2Title], ['A3', T.secA3Title], ['A4', T.secA4Title], ['A5', T.secA5Title]]]],
+      ([label, title, items]) => `<div><span class="tp">${esc(label)} · ${esc(title)}</span>${each(items, ([n, t]) => `<a href="#idd-${n}"><i>${n}</i>${esc(t)}</a>`)}</div>`)}
+  </nav>
   ${part(T.partALabel, T.partATitle, T.partASub)}
 
   ${sec('01', T.sec01Title, T.sec01Intro,

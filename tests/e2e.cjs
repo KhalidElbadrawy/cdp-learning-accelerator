@@ -64,6 +64,7 @@ const FAKE = () => {
     route.fulfill({ status: 200, contentType: TYPES[path.extname(file)] || 'application/octet-stream', body });
   });
   await page.addInitScript(FAKE);
+  await page.addInitScript(() => { try { localStorage.setItem('cdp-tour-done', '1'); } catch (e) { /* no storage */ } });
   const shot = async n => page.screenshot({ path: path.join(OUT, n + '.png'), fullPage: true });
   const click = async (sel, opts) => { await page.click(sel, opts); await page.waitForTimeout(120); };
   const step = async (name, fn) => { try { await fn(); console.log('ok  ', name); } catch (e) { console.log('FAIL', name, e.message.split('\n')[0]); process.exitCode = 1; await shot('fail-' + name.replace(/\W+/g, '-')); throw e; } };

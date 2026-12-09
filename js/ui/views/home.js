@@ -42,6 +42,19 @@ function deletedSection(s) {
   </div>`;
 }
 
+// Where every initiative stands, for a team lead's quick read.
+function portfolio(s, all) {
+  const n = k => all.filter(x => !x.sum.done && x.sum.stage === k).length;
+  const rows = [['Define', n('Define'), 'var(--blue)'], ['Design', n('Design'), '#8F88FF'], ['Assess', n('Assess'), '#66D0F7'], ['Completed', all.filter(x => x.sum.done).length, 'var(--done)']];
+  const max = Math.max(1, ...rows.map(r => r[1])), late = all.filter(x => x.sum.atRisk).length, wait = (s.approvals && s.approvals.waiting) || 0;
+  return `<div class="card tight">
+    <h2 class="h3" style="font-size:18px;font-weight:400">Initiatives by phase</h2>
+    ${each(rows, ([k, v, c]) => `<div class="pf-row"><span class="small">${k}</span><span class="bar" style="flex:1"><span style="width:${Math.round(v / max * 100)}%;background:${c}"></span></span><b class="tabular">${v}</b></div>`)}
+    ${when(wait, () => `<button class="pf-alert info" data-act="go" data-screen="approvals">${icon('check', 15)} ${wait} waiting for your decision →</button>`)}
+    ${when(late, `<button class="pf-alert warn" data-act="go" data-screen="ongoing">${icon('alert', 15)} ${plural(late, 'initiative')} past the due date →</button>`)}
+  </div>`;
+}
+
 export function homeView(s, init) {
   const all = s.inits.map(i => ({ i, sum: summary(i) }));
   const ongoing = all.filter(x => !x.sum.done), done = all.filter(x => x.sum.done);
@@ -119,15 +132,16 @@ export function homeView(s, init) {
             <td><span class="row" style="gap:8px"><span style="width:9px;height:9px;border-radius:50%;background:${dot(sm)}"></span>${esc(sm.stage)} · ${esc(sm.atRisk ? 'Overdue' : sm.status)}</span></td>
             <td class="tabular">${esc(i.started || '—')}</td><td class="tabular">${esc(i.due || '—')}</td>
             <td><span class="row" style="gap:10px;flex-wrap:nowrap"><span class="bar"><span style="width:${sm.pct}%;background:${dot(sm)}"></span></span><span class="tabular small">${sm.pct}%</span></span></td></tr>`; })}</tbody></table></div>`
-        : `<p class="small">Nothing in progress. Save Business Needs to start tracking an initiative.</p>`}
+        : `<div class="empty"><span class="empty-ic">${icon('layers', 22)}</span><b>No initiatives yet</b><p class="small" style="max-width:46ch">Each initiative you start appears here with its phase, dates and progress.</p><button class="btn small" data-act="start-new">Start a new initiative</button></div>`}
       </div>
       <div class="narrow stack" style="gap:20px">
+        ${when(all.length, () => portfolio(s, all))}
         <div class="card tight">
           <h2 class="h3" style="font-size:18px;font-weight:400">Next actions</h2>
           ${ongoing.length ? each(sorted(ongoing.map(x => x.i)).slice(0, 4), i => { const sm = summary(i); return `<button class="row" style="flex-wrap:nowrap;gap:12px;padding:10px 0;border:0;border-bottom:1px solid var(--line-soft);background:none;text-align:left;color:inherit" data-act="open" data-id="${esc(i.id)}">
             <span class="stat ic" style="width:34px;height:34px;padding:0;border-radius:10px;background:rgba(0,149,255,.14);color:var(--blue-pale);border:0">${icon('doc', 16)}</span>
             <span style="flex:1;min-width:0"><span style="display:block;font-size:13px;font-weight:500">${esc(sm.nextAction)}</span><span class="tiny">${esc(i.needs.name)} · ${esc(sm.status)}</span></span>
-            <span class="tiny" style="text-align:right;white-space:nowrap">Initiative due<br><span style="color:var(--muted)">${esc(i.due || '—')}</span></span></button>`; }) : `<p class="small">No actions yet.</p>`}
+            <span class="tiny" style="text-align:right;white-space:nowrap">Initiative due<br><span style="color:var(--muted)">${esc(i.due || '—')}</span></span></button>`; }) : `<p class="small">No actions yet. The next step of each ongoing initiative is listed here.</p>`}
         </div>
       </div>
     </div>
@@ -137,7 +151,13 @@ export function homeView(s, init) {
 export function listView(s) {
   const doneTab = s.screen === 'done';
   const all = s.inits.map(i => ({ i, sum: summary(i) }));
-  const list = sorted(all.filter(x => x.sum.done === doneTab).map(x => x.i));
+  const inTab = all.filter(x => x.sum.done === doneTab);
+  const q = String(s.ui.listQ || '').trim().toLowerCase(), phase = s.ui.listPhase || '', order = s.ui.listSort || 'updated';
+  const hit = x => (!q || String(x.i.needs.name || '').toLowerCase().includes(q)) && (!phase || (phase === 'late' ? x.sum.atRisk : x.sum.stage === phase));
+  const by = { updated: (a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')), name: (a, b) => String(a.needs.name || '').localeCompare(String(b.needs.name || '')),
+    due: (a, b) => (Date.parse(a.due || '') || Infinity) - (Date.parse(b.due || '') || Infinity), golive: (a, b) => String(a.needs.goLive || '9999').localeCompare(String(b.needs.goLive || '9999')) };
+  const list = inTab.filter(hit).map(x => x.i).sort(by[order] || by.updated);
+  const filtered = !!(q || phase);
   const counts = { ongoing: all.filter(x => !x.sum.done).length, done: all.filter(x => x.sum.done).length };
   return `<section class="stack" style="gap:18px">
     ${browserOnlyNotice(s)}
@@ -151,6 +171,12 @@ export function listView(s) {
     <div class="tabs" role="tablist" aria-label="Initiatives">
       ${each([['ongoing', 'Ongoing'], ['done', 'Completed']], ([k, l]) => `<button class="tab" role="tab" aria-selected="${s.screen === k}" data-act="go" data-screen="${k}">${l} <span class="chip soft" style="padding:1px 8px">${counts[k]}</span></button>`)}
     </div>
+    ${when(inTab.length, () => `<div class="list-tools">
+      <label class="search">${icon('search', 16)}<input class="input" id="list-q" type="search" placeholder="Search by initiative name" aria-label="Search initiatives" value="${esc(s.ui.listQ || '')}" data-inp="list-q"></label>
+      ${when(!doneTab, () => `<select class="input" aria-label="Filter by phase" data-chg="list-ui" data-key="listPhase">${each([['', 'All phases'], ['Define', 'Define'], ['Design', 'Design'], ['Assess', 'Assess'], ['late', 'Past the due date']], ([v, l]) => `<option value="${v}" ${phase === v ? 'selected' : ''}>${l}</option>`)}</select>`)}
+      <select class="input" aria-label="Sort" data-chg="list-ui" data-key="listSort">${each([['updated', 'Latest change first'], ['name', 'Name (A to Z)'], ['due', 'Due date'], ['golive', 'Go-live date']], ([v, l]) => `<option value="${v}" ${order === v ? 'selected' : ''}>${l}</option>`)}</select>
+      ${when(filtered, `<span class="small">${list.length} of ${inTab.length} shown</span><button class="link small" data-act="list-clear">Clear</button>`)}
+    </div>`)}
     <div class="card" style="padding:8px 24px 14px">
       ${list.length ? `<div class="table-wrap"><table class="data" style="min-width:860px">
         <thead><tr><th style="padding-top:14px">Initiative</th><th style="padding-top:14px">Current stage</th><th style="padding-top:14px">Start date</th><th style="padding-top:14px">Due date</th><th style="padding-top:14px">Progress</th><th class="num" style="padding-top:14px">Actions</th></tr></thead>
@@ -169,7 +195,8 @@ export function listView(s) {
               ${when(!doneTab, `<button class="btn small danger" data-act="ui" data-key="confirmDelete" data-val="${esc(i.id)}" aria-label="Delete ${esc(i.needs.name)}">${icon('trash', 14)} Delete</button>`)}`}</td>
           </tr>`;
         })}</tbody></table></div>`
-      : `<div class="empty"><b>${doneTab ? 'No completed initiatives yet' : 'No ongoing initiatives'}</b><p class="small" style="max-width:46ch">${doneTab ? 'An initiative moves here once its learning paths are reviewed and its Design Document is ready for the vendor.' : 'Start a new initiative to begin with Business Needs in the Define phase.'}</p></div>`}
+      : filtered ? `<div class="empty"><span class="empty-ic">${icon('search', 22)}</span><b>No initiative matches</b><p class="small">Try another name or phase.</p><button class="btn small ghost" data-act="list-clear">Clear search and filters</button></div>`
+      : `<div class="empty"><span class="empty-ic">${icon(doneTab ? 'check' : 'clock', 22)}</span><b>${doneTab ? 'No completed initiatives yet' : 'No ongoing initiatives'}</b><p class="small" style="max-width:46ch">${doneTab ? 'An initiative moves here once its learning paths are reviewed and its Design Document is ready for the vendor.' : 'Start a new initiative to begin with Business Needs in the Define phase.'}</p>${doneTab ? '<button class="btn small ghost" data-act="go" data-screen="ongoing">See ongoing initiatives</button>' : '<button class="btn small" data-act="start-new">Start a new initiative</button>'}</div>`}
     </div>
     <p class="tiny">${plural(all.length, 'initiative')} in total · ${s.repoKind === 'server' && s.auth && s.auth.user && s.auth.user.role !== 'admin' && (s.auth.user.role === 'vendor' || s.auth.user.scope === 'own') ? 'you see only the initiatives you created' : s.repoKind === 'server' ? 'shared with everyone who uses this site' : s.repoKind === 'shared' ? 'shared with everyone who can open this page' : 'saved in this browser only'}.</p>
     ${deletedSection(s)}

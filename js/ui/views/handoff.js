@@ -32,10 +32,11 @@ export function handoffView(s, init) {
         ${when(!g.handoff, `<div class="notice warn">${icon('alert', 16, '#F5A3F5')}<span>The learning paths are not confirmed yet, so the document is marked "Work in progress".</span></div>`)}
         <div class="row">
           <button class="btn" data-act="download-doc">${icon('download', 15)} ${vendor ? 'Create Design Document' : 'Download Design Document'}</button>
+          <button class="btn ghost" data-act="print-doc">${icon('doc', 15)} Save as PDF</button>
           ${vendor ? `<button class="btn ghost" data-act="scroll-to" data-target="doc-preview">${icon('doc', 15)} See the Design Document</button>` : `<button class="btn ghost" data-act="ui-toggle" data-key="emailOpen">${icon('mail', 15)} Send to vendor</button>`}
         </div>
         ${when(SHOW_COMPLETION, () => `<div class="row">${doc.final ? '<span class="chip done">Final for approval</span>' : `<span class="chip warn">Draft: ${doc.openItems.length} open item${doc.openItems.length === 1 ? '' : 's'}</span>`}</div>`)}
-        <span class="tiny">The download is an HTML file. Open it in your browser to print it or save it as PDF; the print dialog opens by itself.</span>
+        <span class="tiny">"Save as PDF" opens the print window: choose "Save as PDF" as the printer. The download is an HTML file that does the same when opened.</span>
       </div>
     </div>
 

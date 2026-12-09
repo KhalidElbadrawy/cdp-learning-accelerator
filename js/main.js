@@ -19,6 +19,7 @@ import { checkSession } from './services/session.js';
 import { loginView, passwordView } from './ui/views/auth.js';
 import { mountMascot, mountLanding } from './ui/loginMascot.js';
 import { landingView, landingEnterLabel } from './ui/views/landing.js';
+import { startTour, tourSeen } from './ui/tour.js';
 import { adminView } from './ui/views/admin.js';
 import { submits, authClicks, authChanges, setSignedInHandler, loadAdmin } from './ui/authActions.js';
 import { gatePanel, approvalsQueueView, gateState, gateName } from './ui/views/approvals.js';
@@ -62,6 +63,15 @@ Object.assign(clicks, approvalClicks);
 Object.assign(inputs, approvalInputs);
 Object.assign(submits, approvalSubmits);
 Object.assign(clicks, authClicks);
+// The guided tour runs the first time someone starts an initiative, and from "Take the tour".
+const startNew = clicks['start-new'];
+const tourSoon = () => setTimeout(startTour, 350);
+clicks['start-new'] = (...a) => { startNew(...a); if (!tourSeen()) tourSoon(); };
+clicks['tour-start'] = () => {
+  if (!(FLOW_SCREENS.includes(state.screen) && active()) && allowed('create')) startNew();
+  tourSoon();
+};
+clicks['show-landing'] = () => { state.landing = true; render(); window.scrollTo?.(0, 0); };
 // Landing page: into the tool, or to the sign-in page when sign-in is on.
 const enterTool = () => { leaveLanding(); render(); window.scrollTo?.(0, 0); };
 Object.assign(clicks, {
