@@ -711,3 +711,32 @@ table.data td .field { min-width: 120px; }
 @media (prefers-reduced-motion: reduce) {
   .login *, .login *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- One look for the tool and the landing page ----------
+   The landing page's deep-navy backdrop, glass cards, gradient buttons and light headlines, applied
+   to every screen inside the tool. */
+:root { --ink: #0B0D12; --grad: linear-gradient(90deg, #0095FF, #6C63FF 62%, #C24BE0 120%); --grad-text: linear-gradient(90deg, #66BEFF, #9B8CFF 55%, #F08CF0); }
+.app { position: relative; isolation: isolate; background: #0B0D12;
+  background-image: radial-gradient(46% 50% at 82% 38%, rgba(0,149,255,.20), transparent 72%), radial-gradient(40% 40% at 98% 100%, rgba(233,67,233,.18), transparent 72%),
+    radial-gradient(45% 40% at 0% 0%, rgba(108,99,255,.24), transparent 72%), linear-gradient(160deg, #07122A, #0B0D12 72%); background-attachment: fixed; }
+.app::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: .5; background-size: 340px 340px;
+  background-image: radial-gradient(1.2px 1.2px at 40px 60px, #fff, transparent), radial-gradient(1px 1px at 190px 120px, rgba(155,216,255,.9), transparent),
+    radial-gradient(1.4px 1.4px at 280px 250px, #fff, transparent), radial-gradient(1px 1px at 110px 300px, rgba(245,163,245,.9), transparent); }
+.side { background: rgba(7,12,26,.55); background-image: none; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.topbar { background: rgba(7,12,26,.35); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.card, .phases:not(.embedded), .hero { border-color: rgba(255,255,255,.1); background-color: rgba(255,255,255,.04); border-radius: 20px; }
+.card.tight { border-radius: 16px; }
+.eyebrow { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+.page-title, .hero-title, .card > h2, .login-title { font-weight: 300; letter-spacing: -.02em; }
+.hero-title { font-size: 36px; }
+.hero-title .hl { background: var(--grad-text); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.hero-title .hline, .hero-title .hbox { background: var(--grad); }
+.btn:not(.ghost):not(.danger):not(.solid-danger):not(.landing-ghost) { background: var(--grad); background-size: 170% 100%; box-shadow: 0 12px 28px -14px rgba(0,149,255,.85); transition: background-position .5s, transform .15s, box-shadow .3s; }
+.btn:not(.ghost):not(.danger):not(.solid-danger):not(.landing-ghost):hover:not(:disabled) { background: var(--grad); background-size: 170% 100%; background-position: 100% 0; transform: translateY(-1px); box-shadow: 0 16px 34px -14px rgba(108,99,255,.9); }
+.btn.ghost { border-color: rgba(255,255,255,.22); }
+.btn.ghost:hover { border-color: rgba(102,190,255,.6); }
+.step[aria-current="step"], .tab[aria-selected="true"] { background: var(--grad); border-color: transparent; }
+.step[aria-current="step"] .n { color: #6C63FF; }
+.nav button[aria-current="page"] { background: linear-gradient(90deg, rgba(0,149,255,.22), rgba(108,99,255,.14)); border-color: rgba(102,190,255,.4); }
+.donut { box-shadow: 0 0 34px -8px rgba(0,149,255,.6); }
+.input:focus, .select:focus, .textarea:focus { box-shadow: 0 0 0 4px rgba(0,149,255,.18), 0 10px 30px -16px rgba(0,149,255,.8); }
