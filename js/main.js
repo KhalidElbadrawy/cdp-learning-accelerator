@@ -19,7 +19,7 @@ import { checkSession } from './services/session.js';
 import { loginView, passwordView } from './ui/views/auth.js';
 import { adminView } from './ui/views/admin.js';
 import { submits, authClicks, authChanges, setSignedInHandler, loadAdmin } from './ui/authActions.js';
-import { gatePanel, approvalsQueueView, gateState } from './ui/views/approvals.js';
+import { gatePanel, approvalsQueueView, gateState, gateName } from './ui/views/approvals.js';
 import { approvalClicks, approvalInputs, approvalSubmits, installApprovalGuard, startApprovals, loadApprovalQueue } from './ui/approvalActions.js';
 import { frameworkView } from './ui/views/framework.js';
 import { frameworkClicks, frameworkInputs, frameworkChanges, frameworkSubmits, loadFramework } from './ui/frameworkActions.js';
@@ -128,7 +128,8 @@ function applyPermissions(el) {
     el.querySelectorAll('[data-act="download-doc"], [data-act="mail-opened"], [data-act="copy-email"]').forEach(x => {
       const note = document.createElement('span');
       note.className = 'small locked-note';
-      note.textContent = x.dataset.act === 'download-doc' ? 'Download opens once the Hand-off gate is approved.' : (x.dataset.act === 'mail-opened' ? 'Sending opens once the Hand-off gate is approved.' : '');
+      const gname = gateName(state, init.id, 'handoff');
+      note.textContent = x.dataset.act === 'download-doc' ? `The final document can be downloaded once the ${gname} gate is approved.` : (x.dataset.act === 'mail-opened' ? `Sending opens once the ${gname} gate is approved.` : '');
       x.replaceWith(note);
     });
   }

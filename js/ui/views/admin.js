@@ -19,6 +19,7 @@ const ACTIONS = {
   'approval.settings_changed': 'Changed escalation settings',
   'approval.review_passed': 'Reviewed and passed to the approver', 'approval.review_returned': 'Reviewed and sent back for changes'
 };
+export const ROLE_LABEL = { admin: 'Admin', member: 'Team member', vendor: 'Vendor' };
 const when2 = d => (d ? new Date(d).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
 
 function statusChip(u) {
@@ -36,7 +37,7 @@ function limits(u, users = []) {
 function limitsText(u) {
   const off = PERM_LABELS.filter(([k]) => !u.permissions[k]).map(([, l]) => l.toLowerCase());
   const bits = [off.length ? 'Cannot ' + off.join(', ').replace(' initiatives', '') : 'Full use of the tool'];
-  if (u.scope === 'own') bits.push('own initiatives only');
+  if (u.scope === 'own' || u.role === 'vendor') bits.push('own initiatives only');
   if (u.rafeeqDailyLimit != null && u.permissions.rafeeq) bits.push(`Rafeeq ${u.rafeeqToday}/${u.rafeeqDailyLimit} today`);
   if (u.expiresAt) bits.push('until ' + new Date(u.expiresAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }));
   return bits.join(' · ');
@@ -56,25 +57,27 @@ function accountForm(s, u) {
       <div class="field"><label for="af-name">Name</label><input class="input" id="af-name" name="displayName" maxlength="80" required value="${esc(v('displayName') || '')}" placeholder="For example, Sara Ahmed"></div>
       <div class="field"><label for="af-user">Username</label><input class="input" id="af-user" name="username" maxlength="40" required autocapitalize="none" spellcheck="false" value="${esc(v('username') || '')}" placeholder="for example, sara.ahmed"></div>
       <div class="field"><label for="af-role">Role</label><select class="select" id="af-role" name="role" data-chg="af-role" ${self ? 'disabled' : ''}>
-        <option value="member" ${role === 'member' ? 'selected' : ''}>Team member</option><option value="admin" ${role === 'admin' ? 'selected' : ''}>Admin</option></select>
+        ${each(['member', 'vendor', 'admin'], r => `<option value="${r}" ${role === r ? 'selected' : ''}>${ROLE_LABEL[r]}</option>`)}</select>
         ${when(self, '<span class="tiny">You cannot change your own role.</span>')}</div>
       ${creating ? '' : `<div class="field"><label for="af-status">Status</label><select class="select" id="af-status" name="status" ${self || !u.hasPassword ? 'disabled' : ''}>
         <option value="active" ${u.status === 'active' ? 'selected' : ''}>Active</option><option value="disabled" ${u.status === 'disabled' ? 'selected' : ''}>Disabled (signed out, cannot sign in)</option></select>
         ${when(!u.hasPassword, '<span class="tiny">Becomes active when you issue a temporary password.</span>')}</div>`}
     </div>
     ${role === 'admin' ? '<p class="small">Admins can use everything, including this panel.</p>' : `
+    ${when(role === 'vendor', '<p class="small">Vendors use the whole tool but only ever see the initiatives they created, in Ongoing and Completed. Their Design Document goes to their senior reviewer first, then to the team lead for final approval. Vendors cannot review or approve.</p>')}
     <fieldset class="perm-set"><legend class="label">What this person can do</legend>
       ${each(PERM_LABELS, ([k, l]) => `<label class="perm-check"><input class="check" type="checkbox" name="perm-${k}" ${perms[k] ? 'checked' : ''}> ${l}</label>`)}
     </fieldset>
     <div class="grid2">
-      <div class="field"><label for="af-scope">Initiatives they see</label><select class="select" id="af-scope" name="scope">
-        <option value="all" ${(v('scope') || 'all') === 'all' ? 'selected' : ''}>All initiatives</option><option value="own" ${v('scope') === 'own' ? 'selected' : ''}>Only initiatives they created</option></select></div>
+      ${role === 'vendor' ? `<div class="field"><span class="label">Initiatives they see</span><input type="hidden" name="scope" value="own"><span class="small">Only initiatives they created (always, for vendors)</span></div>`
+      : `<div class="field"><label for="af-scope">Initiatives they see</label><select class="select" id="af-scope" name="scope">
+        <option value="all" ${(v('scope') || 'all') === 'all' ? 'selected' : ''}>All initiatives</option><option value="own" ${v('scope') === 'own' ? 'selected' : ''}>Only initiatives they created</option></select></div>`}
       <div class="field"><label for="af-limit">Rafeeq requests per day</label><input class="input" id="af-limit" name="rafeeqDailyLimit" type="number" min="0" max="10000" step="1" inputmode="numeric" value="${esc(v('rafeeqDailyLimit') ?? '')}" placeholder="No limit"></div>
       <div class="field"><label for="af-exp">Access ends on</label><input class="input" id="af-exp" name="expiresAt" type="date" value="${esc(v('expiresAt') || '')}"><span class="tiny">Leave empty for no end date.</span></div>
-      <div class="field"><label for="af-rev">Reviewer</label><select class="select" id="af-rev" name="reviewerId">
-        <option value="">No reviewer (submits straight to the approver)</option>
-        ${each((s.admin.users || []).filter(x => x.status !== 'disabled' && (!u || (x.id !== u.id && x.reviewerId !== u.id))), x => `<option value="${esc(x.id)}" ${v('reviewerId') === x.id ? 'selected' : ''}>${esc(x.displayName)} (${esc(x.id)})</option>`)}</select>
-        <span class="tiny">For junior team members: a senior person checks their gate submissions before the approver sees them.</span></div>
+      <div class="field"><label for="af-rev">${role === 'vendor' ? 'Senior reviewer <span class="tiny">(required)</span>' : 'Reviewer'}</label><select class="select" id="af-rev" name="reviewerId">
+        <option value="">${role === 'vendor' ? 'Choose the senior team member' : 'No reviewer (submits straight to the approver)'}</option>
+        ${each((s.admin.users || []).filter(x => x.status !== 'disabled' && x.role !== 'vendor' && (!u || (x.id !== u.id && x.reviewerId !== u.id))), x => `<option value="${esc(x.id)}" ${v('reviewerId') === x.id ? 'selected' : ''}>${esc(x.displayName)} (${esc(x.id)})</option>`)}</select>
+        <span class="tiny">${role === 'vendor' ? 'Reviews the vendor\'s Design Document before it goes to the team lead.' : 'For junior team members: a senior person checks their gate submissions before the approver sees them.'}</span></div>
     </div>`}
     <div class="row" style="gap:10px;flex-wrap:wrap">
       <button class="btn" type="submit" ${s.admin.busy ? 'disabled' : ''}>${creating ? 'Create account' : 'Save changes'}</button>
@@ -90,7 +93,7 @@ export function adminView(s) {
   if (!a.users) return `<div class="empty"><span class="spinner"></span><span class="small">Loading accounts…</span></div>`;
   const tab = a.tab || 'accounts';
   const editing = a.editId && a.users.find(u => u.id === a.editId);
-  const counts = { admin: a.users.filter(u => u.role === 'admin').length, member: a.users.filter(u => u.role === 'member').length };
+  const counts = { admin: a.users.filter(u => u.role === 'admin').length, member: a.users.filter(u => u.role === 'member').length, vendor: a.users.filter(u => u.role === 'vendor').length };
   return `<section class="stack" style="gap:18px">
     <div class="row between" style="align-items:flex-end">
       <div class="stack" style="gap:6px"><h2 style="font-size:22px">Admin panel</h2>
@@ -115,12 +118,12 @@ export function adminView(s) {
         <tbody>${each(a.users, u => `<tr class="${a.editId === u.id ? 'hl' : ''}">
           <td class="tabular" style="white-space:nowrap">${esc(u.id)}</td>
           <td><b style="font-weight:500">${esc(u.displayName)}</b><br><span class="tiny">${esc(u.username)}${u.id === s.auth.user.id ? ' · you' : ''}</span></td>
-          <td>${u.role === 'admin' ? 'Admin' : 'Team member'}</td>
+          <td>${ROLE_LABEL[u.role] || u.role}</td>
           <td>${statusChip(u)}</td>
           <td class="small" style="max-width:300px">${esc(limits(u, a.users))}</td>
           <td class="small" style="white-space:nowrap">${esc(when2(u.lastLoginAt))}</td>
           <td class="num"><button class="btn small ghost" data-act="admin-edit" data-id="${esc(u.id)}">${icon('edit', 14)} Edit</button></td></tr>`)}</tbody></table></div></div>
-      <p class="tiny">${plural(counts.admin, 'admin')} · ${plural(counts.member, 'team member')}. Every account keeps its ID for good; names and usernames can change.</p>`
+      <p class="tiny">${plural(counts.admin, 'admin')} · ${plural(counts.member, 'team member')} · ${plural(counts.vendor, 'vendor')}. Every account keeps its ID for good; names and usernames can change.</p>`
     : `<div class="card" style="padding:8px 24px 14px">${a.audit ? `<div class="table-wrap"><table class="data" style="min-width:820px">
         <thead><tr><th>When</th><th>Who</th><th>What</th><th>Account</th><th>Details</th></tr></thead>
         <tbody>${each(a.audit, e => `<tr>
@@ -138,7 +141,7 @@ function detailText(e) {
   if (e.action === 'login.failed') return { wrong_password: 'Wrong password', unknown_user: `Unknown username "${d.username || ''}"`, not_set_up: 'Account not set up', disabled: 'Account disabled', expired: 'Access ended' }[d.reason] || '';
   if (e.action.startsWith('approval.') && d.gate) return `${{ define: 'Define', learning: 'Learning and assessment', handoff: 'Hand-off' }[d.gate] || d.gate} gate${d.as && d.as !== 'admin' ? ` (as ${d.as} approver)` : ''}`;
   if (e.action === 'approval.delegated') return `from ${d.from} to ${d.to}`;
-  if (e.action === 'user.created') return `${d.username} as ${d.role === 'admin' ? 'admin' : 'team member'}`;
+  if (e.action === 'user.created') return `${d.username} as ${(ROLE_LABEL[d.role] || 'team member').toLowerCase()}`;
   if (e.action === 'user.updated') return Object.entries(d).map(([k, v]) => `${{ display_name: 'name', rafeeq_daily_limit: 'Rafeeq limit', expires_at: 'access ends' }[k] || k}: ${v === null ? 'none' : typeof v === 'object' ? Object.entries(v).filter(([, on]) => !on).map(([p]) => 'no ' + p).join(', ') || 'all allowed' : v}`).join('; ');
   return '';
 }

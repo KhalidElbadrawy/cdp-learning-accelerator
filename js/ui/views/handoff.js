@@ -6,6 +6,7 @@ import { currentEmail, mailtoUrl, shortEmailBody } from '../../engine/email.js';
 import { flowHeader } from './shell.js';
 import { documentHtml, DOC_CSS } from './document.js';
 import { docApprovals } from './approvals.js';
+import { isVendorUser } from '../store.js';
 
 // "Complete before sending" (deviation decisions and measurement hand-off) is hidden for now; set true to bring it back.
 const SHOW_COMPLETION = false;
@@ -16,17 +17,22 @@ export function handoffView(s, init) {
   doc.approvals = docApprovals(s, init.id);
   const mail = currentEmail(init);
   const to = init.handoff.vendorEmail || '';
+  // A vendor signed in sees or creates the Design Document; there is no "send to vendor" step.
+  const vendor = isVendorUser(s);
   return `${flowHeader(init, 'handoff')}
   <section class="stack" style="gap:18px">
     <div class="two-col">
       <div class="card wide" style="background:#0D0F10;background-image:radial-gradient(130% 62% at 108% 92%, rgba(0,149,255,.4) 0%, rgba(108,99,255,.2) 40%, rgba(13,15,16,0) 72%)">
-        <span class="eyebrow">Design phase output · Design Document hand-off</span>
+        ${vendor ? `<span class="eyebrow">Design phase output · Design Document</span>
+        <h2 style="font-size:26px;font-weight:300;line-height:1.2">See or create the <span style="color:var(--blue)">Design Document</span></h2>
+        <p class="lead">The document brings together the Capability Architecture, the learning and assessment modes and every persona's learning path. Check it in the preview below, then submit it: a senior team member reviews it, then the team lead gives final approval.</p>`
+        : `<span class="eyebrow">Design phase output · Design Document hand-off</span>
         <h2 style="font-size:26px;font-weight:300;line-height:1.2">Send the <span style="color:var(--blue)">Design Document</span> to the vendor</h2>
-        <p class="lead">The document brings together the Capability Architecture, the learning and assessment modes and every persona's learning path in one hand-off pack for the vendor.</p>
+        <p class="lead">The document brings together the Capability Architecture, the learning and assessment modes and every persona's learning path in one hand-off pack for the vendor.</p>`}
         ${when(!g.handoff, `<div class="notice warn">${icon('alert', 16, '#F5A3F5')}<span>The learning paths are not confirmed yet, so the document is marked "Work in progress".</span></div>`)}
         <div class="row">
-          <button class="btn" data-act="download-doc">${icon('download', 15)} Download Design Document</button>
-          <button class="btn ghost" data-act="ui-toggle" data-key="emailOpen">${icon('mail', 15)} Send to vendor</button>
+          <button class="btn" data-act="download-doc">${icon('download', 15)} ${vendor ? 'Create Design Document' : 'Download Design Document'}</button>
+          ${vendor ? `<button class="btn ghost" data-act="scroll-to" data-target="doc-preview">${icon('doc', 15)} See the Design Document</button>` : `<button class="btn ghost" data-act="ui-toggle" data-key="emailOpen">${icon('mail', 15)} Send to vendor</button>`}
         </div>
         ${when(SHOW_COMPLETION, () => `<div class="row">${doc.final ? '<span class="chip done">Final for approval</span>' : `<span class="chip warn">Draft: ${doc.openItems.length} open item${doc.openItems.length === 1 ? '' : 's'}</span>`}</div>`)}
         <span class="tiny">The download is an HTML file. Open it in your browser to print it or save it as PDF; the print dialog opens by itself.</span>
@@ -53,7 +59,7 @@ export function handoffView(s, init) {
       </div>
     </div>`)}
 
-    ${when(s.ui.emailOpen, () => `<div class="card" style="border-color:rgba(0,149,255,.35)">
+    ${when(s.ui.emailOpen && !vendor, () => `<div class="card" style="border-color:rgba(0,149,255,.35)">
       <div class="row between"><div class="stack" style="gap:4px"><h3 class="h3" style="font-size:18px;font-weight:400">Email to the vendor</h3>
         <span class="small">Check the draft, then open it in Outlook. Attach the Design Document file (from Download Design Document) before sending.</span></div>
         <div class="row">${when(init.handoff.subject != null || init.handoff.body != null, '<button class="btn small ghost" data-act="email-reset">Use the standard draft</button>')}
@@ -68,7 +74,7 @@ export function handoffView(s, init) {
       <span class="tiny">"Open draft in Outlook" opens a new email in your default email app (Outlook desktop if it is the default). If nothing opens, use Copy email text and paste it into Outlook.</span>
     </div>`)}
 
-    <div class="card">
+    <div class="card" id="doc-preview">
       <div class="row between"><h3 class="h3">Design Document preview</h3><span class="tiny">Same layout as the downloaded document.</span></div>
       <div class="paper-wrap"><div class="paper"><style>${DOC_CSS}</style>${documentHtml(doc, init)}</div></div>
     </div>

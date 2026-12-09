@@ -241,7 +241,7 @@ async function handleApprovals(req, res, url, user) {
   if (!approvals) return sendJson(res, 404, { error: 'not_found' });
   if (req.method !== 'GET' && !sameSite(req)) return sendJson(res, 403, { error: 'forbidden' });
   const fail = e => {
-    const status = { not_found: 404, forbidden: 403, self: 403, conflict: 409, order: 409, not_ready: 409, invalid: 400 }[e.code];
+    const status = { not_found: 404, forbidden: 403, self: 403, conflict: 409, order: 409, not_ready: 409, not_used: 409, no_reviewer: 409, invalid: 400 }[e.code];
     if (status) return sendJson(res, status, { error: e.code, message: e.message });
     throw e;
   };
@@ -252,7 +252,7 @@ async function handleApprovals(req, res, url, user) {
     }
     if (url.pathname === '/api/approvals/queue' && req.method === 'GET') return sendJson(res, 200, { items: await approvals.queue(user) });
     const h = url.pathname.match(/^\/api\/approvals\/([A-Za-z0-9_-]{1,80})\/history$/);
-    if (h && req.method === 'GET') return sendJson(res, 200, { items: await approvals.history(h[1]) });
+    if (h && req.method === 'GET') return sendJson(res, 200, { items: await approvals.history(user, h[1]) });
     const m = url.pathname.match(/^\/api\/approvals\/([A-Za-z0-9_-]{1,80})\/([a-z]+)\/(submit|withdraw|approve|return|pass|send-back)$/);
     if (!m || req.method !== 'POST') return sendJson(res, 404, { error: 'not_found' });
     const body = await readBody(req);

@@ -53,7 +53,7 @@ export function userMenu(s) {
     <button class="avatar" data-act="ui-toggle" data-key="userMenu" aria-expanded="${open}" aria-label="Account menu for ${esc(u.displayName)}">${esc(initials(u.displayName))}</button>
     ${when(open, `<div class="user-pop card tight" role="menu">
       <div class="stack" style="gap:2px"><b style="font-weight:500">${esc(u.displayName)}</b>
-        <span class="tiny">${esc(u.id)} · ${u.role === 'admin' ? 'Admin' : 'Team member'} · ${esc(u.username)}</span></div>
+        <span class="tiny">${esc(u.id)} · ${({ admin: 'Admin', vendor: 'Vendor' })[u.role] || 'Team member'} · ${esc(u.username)}</span></div>
       ${when(u.role === 'admin', `<button class="menu-item" role="menuitem" data-act="go" data-screen="admin">${icon('users', 15)} Admin panel</button>`)}
       <button class="menu-item" role="menuitem" data-act="go" data-screen="password">${icon('lock', 15)} Change password</button>
       <button class="menu-item" role="menuitem" data-act="sign-out">${icon('back', 15)} Sign out</button>

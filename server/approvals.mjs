@@ -13,6 +13,10 @@
 // Who can approve: admins; a team member during a delegation the admin set (from/to dates); and the
 // backup approver for submissions that have escalated. Nobody approves their own submission.
 //
+// Vendor initiatives (created by a vendor account) have one gate only: the Design Document (the
+// handoff gate). It always goes to a senior reviewer first (the vendor's reviewer), then to the team
+// lead (admin) for final approval. Vendors never review or approve.
+//
 // Escalation: a pending submission is overdue after OVERDUE working days (Monday to Friday) and
 // escalates to the backup approver after ESCALATE more. Times are counted in APPROVAL_TZ (default UTC).
 import crypto from 'node:crypto';
@@ -33,6 +37,8 @@ export const GATES = [
     } }
 ];
 const gateIndex = key => GATES.findIndex(g => g.key === key);
+export const VENDOR_GATES = ['handoff'];
+const gateLabel = (key, vendor) => (vendor && key === 'handoff' ? 'Design Document' : GATES[gateIndex(key)].label);
 
 const MIGRATIONS = [
   `CREATE TABLE IF NOT EXISTS approval_requests (
@@ -122,7 +128,13 @@ export async function openApprovals(pool, auth, env = process.env) {
     return { dueAt: due, overdue: Date.now() >= due.getTime(), escalated: false };
   };
   // A submission in review can be decided by its reviewer, or by an admin stepping in (never the submitter).
-  const canReview = (user, r) => !!(user && r && r.status === 'in_review' && user.id !== r.submitted_by && user.status === 'active' && (user.id === r.reviewer_id || user.role === 'admin'));
+  const canReview = (user, r) => !!(user && r && r.status === 'in_review' && user.role !== 'vendor' && user.id !== r.submitted_by && user.status === 'active' && (user.id === r.reviewer_id || user.role === 'admin'));
+  // Which of these initiatives were created by a vendor account.
+  async function vendorOwned(ids) {
+    if (!ids.length) return new Set();
+    const { rows } = await pool.query(`SELECT i.id FROM initiatives i JOIN users u ON u.id = i.created_by WHERE i.id = ANY($1) AND u.role = 'vendor'`, [ids]);
+    return new Set(rows.map(r => r.id));
+  }
   const reviewsAnyone = async user => !!(user && (await pool.query(`SELECT 1 FROM users WHERE reviewer_id = $1 AND status <> 'disabled' LIMIT 1`, [user.id])).rows[0]);
 
   async function activeDelegation(userId) {
@@ -131,14 +143,14 @@ export async function openApprovals(pool, auth, env = process.env) {
   }
   // How a user may approve: 'admin', 'delegate', 'backup' (escalated items only) or null.
   async function approverRole(user, request, s) {
-    if (!user || user.status !== 'active') return null;
+    if (!user || user.status !== 'active' || user.role === 'vendor') return null;
     if (user.role === 'admin') return 'admin';
     if (await activeDelegation(user.id)) return 'delegate';
     if (request && s.backupApprover === user.id && request.status === 'pending' && timing(request, s).escalated) return 'backup';
     return null;
   }
   async function canApproveAnything(user, s) {
-    if (!user) return false;
+    if (!user || user.role === 'vendor') return false;
     if (user.role === 'admin' || (await activeDelegation(user.id))) return true;
     return s.backupApprover === user.id;
   }
@@ -171,9 +183,9 @@ export async function openApprovals(pool, auth, env = process.env) {
   const approvedOk = r => r && r.status === 'approved' && !r.changed_at;
 
   async function loadInitiative(id) {
-    const { rows } = await pool.query(`SELECT data, created_by, deleted_at FROM initiatives WHERE id = $1`, [id]);
+    const { rows } = await pool.query(`SELECT i.data, i.created_by, i.deleted_at, u.role AS creator_role, u.reviewer_id AS creator_reviewer FROM initiatives i LEFT JOIN users u ON u.id = i.created_by WHERE i.id = $1`, [id]);
     if (!rows[0] || rows[0].deleted_at) throw bad('not_found', 'No such initiative.');
-    return rows[0];
+    return { ...rows[0], vendor: rows[0].creator_role === 'vendor' };
   }
 
   const api = {
@@ -212,6 +224,7 @@ export async function openApprovals(pool, auth, env = process.env) {
       }
       return {
         gates: GATES.map(g => ({ key: g.key, label: g.label, screen: g.screen, checks: g.checks, readyText: g.readyText })),
+        vendorGates: VENDOR_GATES, vendorInitiatives: [...(await vendorOwned(ids))],
         byInitiative, waiting, canApprove: await canApproveAnything(user, s), isReviewer,
         delegation: delegation ? { from: delegation.from_date, to: delegation.to_date } : null,
         isBackup: !!(user && s.backupApprover === user.id), settings: { overdueDays: s.overdueDays, escalateDays: s.escalateDays }
@@ -219,7 +232,11 @@ export async function openApprovals(pool, auth, env = process.env) {
     },
 
     // Full history of one initiative's approvals.
-    async history(initiativeId) {
+    async history(user, initiativeId) {
+      if (user && user.role !== 'admin' && (user.role === 'vendor' || user.scope === 'own')) {
+        const ini = await loadInitiative(initiativeId);
+        if (ini.created_by !== user.id) throw bad('forbidden', 'That initiative is not available to your account.');
+      }
       const { rows } = await pool.query(`SELECT * FROM approval_requests WHERE initiative_id = $1 ORDER BY id DESC LIMIT 100`, [initiativeId]);
       const who = await names(rows.flatMap(people));
       return rows.map(r => ({
@@ -238,9 +255,11 @@ export async function openApprovals(pool, auth, env = process.env) {
       const { rows } = await pool.query(`SELECT c.*, i.name, i.data FROM (SELECT DISTINCT ON (initiative_id, gate) * FROM approval_requests ORDER BY initiative_id, gate, id DESC) c
         JOIN initiatives i ON i.id = c.initiative_id AND i.deleted_at IS NULL WHERE c.status IN ('pending', 'in_review') ORDER BY c.submitted_at`);
       const who = await names(rows.flatMap(people));
+      const vendors = await vendorOwned(rows.map(r => r.initiative_id));
       const out = [];
       for (const r of rows) {
-        const base = { initiativeId: r.initiative_id, initiativeName: r.name || 'Untitled initiative', gate: r.gate, gateLabel: GATES[gateIndex(r.gate)].label, screen: GATES[gateIndex(r.gate)].screen, ...view(r, s, who), ownSubmission: r.submitted_by === user.id };
+        const vendor = vendors.has(r.initiative_id);
+        const base = { initiativeId: r.initiative_id, initiativeName: r.name || 'Untitled initiative', gate: r.gate, gateLabel: gateLabel(r.gate, vendor), vendor, screen: GATES[gateIndex(r.gate)].screen, ...view(r, s, who), ownSubmission: r.submitted_by === user.id };
         if (r.status === 'in_review') {
           if (r.reviewer_id !== user.id && user.role !== 'admin') continue;
           out.push({ ...base, stage: 'review', canDecide: canReview(user, r) && r.reviewer_id === user.id, canStepIn: canReview(user, r) && r.reviewer_id !== user.id });
@@ -276,17 +295,22 @@ export async function openApprovals(pool, auth, env = process.env) {
       if (gi < 0) throw bad('not_found', 'No such gate.');
       const ini = await loadInitiative(initiativeId);
       if (user.role !== 'admin' && user.scope === 'own' && ini.created_by !== user.id) throw bad('forbidden', 'You can only submit your own initiatives.');
+      if (ini.vendor && !VENDOR_GATES.includes(gateKey)) throw bad('not_used', 'Vendor initiatives have one gate: the Design Document.');
       const cur = await current(initiativeId);
       if (cur[gateKey] && ['pending', 'in_review'].includes(cur[gateKey].status)) throw bad('conflict', 'This gate is already waiting for review or approval.');
       if (approvedOk(cur[gateKey])) throw bad('conflict', 'This gate is already approved.');
-      for (const g of GATES.slice(0, gi)) if (!approvedOk(cur[g.key])) throw bad('order', `The ${g.label} gate must be approved first.`);
+      for (const g of GATES.slice(0, gi)) if (!(ini.vendor && !VENDOR_GATES.includes(g.key)) && !approvedOk(cur[g.key])) throw bad('order', `The ${g.label} gate must be approved first.`);
       const init = normalizeInitiative(ini.data);
       if (!init || !GATES[gi].ready(initiativeGates(init))) throw bad('not_ready', GATES[gi].readyText);
       const text = note ? String(note).replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, 1000) : null;
       // A person with an active reviewer goes to review first; everyone else straight to the approver.
+      // A vendor's Design Document always needs a senior review: the submitter's reviewer, or else the
+      // reviewer of the vendor who created it.
       const me = await auth.getUser(user.id);
-      const reviewer = me && me.reviewer_id ? await auth.getUser(me.reviewer_id) : null;
-      const inReview = !!(reviewer && reviewer.status === 'active' && reviewer.id !== user.id);
+      const active = async id => { const u = id && id !== user.id ? await auth.getUser(id) : null; return u && u.status === 'active' && u.role !== 'vendor' ? u : null; };
+      const reviewer = (await active(me && me.reviewer_id)) || (ini.vendor ? await active(ini.creator_reviewer) : null);
+      if (ini.vendor && !reviewer) throw bad('no_reviewer', 'The Design Document needs a senior team member to review it first, and no active reviewer is assigned. Ask the team lead to choose one in the admin panel.');
+      const inReview = !!reviewer;
       const { rows } = await pool.query(`INSERT INTO approval_requests (initiative_id, gate, status, submitted_by, note, fingerprint, reviewer_id, queued_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
         [initiativeId, gateKey, inReview ? 'in_review' : 'pending', user.id, text || null, fingerprint(gateKey, ini.data), inReview ? reviewer.id : null, inReview ? null : new Date()]);
       await auth.audit(user.id, 'approval.submitted', initiativeId, { gate: gateKey, requestId: Number(rows[0].id), review: inReview ? reviewer.id : undefined });
@@ -341,7 +365,7 @@ export async function openApprovals(pool, auth, env = process.env) {
         if (body.backupApprover === null || body.backupApprover === '') next.backupApprover = null;
         else {
           const u = await auth.getUser(String(body.backupApprover));
-          if (!u || u.status === 'disabled') throw bad('invalid', 'Choose an active account as the backup approver.');
+          if (!u || u.status === 'disabled' || u.role === 'vendor') throw bad('invalid', 'Choose an active team member or admin as the backup approver.');
           next.backupApprover = u.id;
         }
       }

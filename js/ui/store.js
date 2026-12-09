@@ -62,6 +62,11 @@ export function allowed(perm) {
   return !u || u.role === 'admin' || !!(u.permissions && u.permissions[perm]);
 }
 
+// Whether a gate applies to an initiative: vendor initiatives have only the Design Document gate.
+export const isVendorInit = (s, id) => (s.auth && s.auth.user && s.auth.user.role === 'vendor') || (s.approvals.vendorInitiatives || []).includes(id);
+export const gateApplies = (s, id, key) => !isVendorInit(s, id) || (s.approvals.vendorGates || ['handoff']).includes(key);
+export const isVendorUser = s => !!(s.auth && s.auth.user && s.auth.user.role === 'vendor');
+
 // The gate of this initiative that is waiting for approval, if any.
 export function pendingGate(id) {
   const st = (state.approvals.byInitiative || {})[id] || {};

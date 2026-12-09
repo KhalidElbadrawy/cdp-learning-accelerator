@@ -1,5 +1,5 @@
 // Actions for approval gates, and the rule that keeps screens past an unapproved gate closed.
-import { state, render, say, go } from './store.js';
+import { state, render, say, go, gateApplies } from './store.js';
 import { approvalsApi } from '../services/approvals.js';
 import { setOpenGuard } from '../engine/initiative.js';
 
@@ -8,7 +8,8 @@ const AFTER = {
   define: ['learning', 'assess', 'evidence', 'upload', 'classify', 'map', 'paths', 'pathedit', 'handoff'],
   learning: ['upload', 'classify', 'map', 'paths', 'pathedit', 'handoff']
 };
-const approved = (id, key) => (((state.approvals.byInitiative || {})[id] || {})[key] || {}).status === 'approved';
+// A gate that does not apply to the initiative (vendor initiatives) never holds screens closed.
+const approved = (id, key) => !gateApplies(state, id, key) || (((state.approvals.byInitiative || {})[id] || {})[key] || {}).status === 'approved';
 
 export function installApprovalGuard() {
   setOpenGuard({
@@ -35,13 +36,13 @@ export function blockedByApproval(init, screen) {
 
 function apply(st) {
   state.approvals = { ...state.approvals, enabled: true, gates: st.gates, byInitiative: st.byInitiative, waiting: st.waiting,
-    canApprove: st.canApprove, isReviewer: st.isReviewer, delegation: st.delegation, isBackup: st.isBackup, settings: st.settings };
+    canApprove: st.canApprove, isReviewer: st.isReviewer, vendorInitiatives: st.vendorInitiatives || [], vendorGates: st.vendorGates || ['handoff'], delegation: st.delegation, isBackup: st.isBackup, settings: st.settings };
 }
 let pollTimer = null, lastSig = '';
 export async function refreshApprovals({ quiet = true } = {}) {
   try {
     const st = await approvalsApi.status();
-    const sig = JSON.stringify([st.byInitiative, st.waiting, st.canApprove, st.delegation]);
+    const sig = JSON.stringify([st.byInitiative, st.waiting, st.canApprove, st.delegation, st.vendorInitiatives]);
     apply(st);
     if (state.screen === 'approvals') state.approvals.queue = (await approvalsApi.queue()).items;
     if (sig !== lastSig || !quiet) { lastSig = sig; render(); }
@@ -54,7 +55,7 @@ export function startApprovals() {
   pollTimer = setTimeout(tick, 15000);
 }
 
-const TOAST = { submit: 'Submitted for approval. The initiative is read-only until the approver decides.', withdraw: 'Submission withdrawn. You can edit again.' };
+const TOAST = { submit: 'Submitted. The initiative is read-only until a decision is made.', withdraw: 'Submission withdrawn. You can edit again.' };
 export const approvalClicks = {
   'approval-act': async el => {
     const { id, gate, action } = el.dataset;

@@ -14,7 +14,7 @@ import { currentEmail, mailtoUrl, shortEmailBody } from '../engine/email.js';
 import { readSpreadsheet, downloadTemplate, saveFile } from '../services/files.js';
 import { forgetBrowserCopies } from '../services/storage.js';
 import { blockedByApproval } from './approvalActions.js';
-import { gateState, docApprovals } from './views/approvals.js';
+import { gateState, gateName, docApprovals } from './views/approvals.js';
 import { suggestMapping } from '../engine/suggest.js';
 import { documentFile } from './views/document.js';
 import { rafiqClicks, rafiqInputs } from './rafiqActions.js';
@@ -203,9 +203,10 @@ export const clicks = {
     go('handoff');
   },
 
+  'scroll-to': el => document.getElementById(el.dataset.target)?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
   'download-doc': async () => {
     const i = active();
-    if (state.approvals.enabled && gateState(state, i.id, 'handoff').status !== 'approved') { say('The Design Document can be downloaded once the Hand-off gate is approved.'); return; }
+    if (state.approvals.enabled && gateState(state, i.id, 'handoff').status !== 'approved') { say(`The Design Document can be downloaded once the ${gateName(state, i.id, 'handoff')} gate is approved.`); return; }
     const doc = buildDocument(i);
     doc.approvals = docApprovals(state, i.id);
     const r = await saveFile(`${i.needs.name || 'Initiative'} Design Document.html`, documentFile(doc, i));

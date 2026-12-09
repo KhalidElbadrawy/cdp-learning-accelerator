@@ -75,7 +75,7 @@ export async function openStore(env = process.env) {
 
   const row = r => ({ id: r.id, version: r.version, data: r.data, updatedAt: r.updated_at, deletedAt: r.deleted_at });
 
-  const own = u => !!(u && u.role !== 'admin' && u.scope === 'own');
+  const own = u => !!(u && (u.role === 'vendor' || (u.role !== 'admin' && u.scope === 'own')));
   const forbidden = () => Object.assign(new Error('forbidden'), { code: 'forbidden' });
 
   return {

@@ -171,7 +171,7 @@ export function listView(s) {
         })}</tbody></table></div>`
       : `<div class="empty"><b>${doneTab ? 'No completed initiatives yet' : 'No ongoing initiatives'}</b><p class="small" style="max-width:46ch">${doneTab ? 'An initiative moves here once its learning paths are reviewed and its Design Document is ready for the vendor.' : 'Start a new initiative to begin with Business Needs in the Define phase.'}</p></div>`}
     </div>
-    <p class="tiny">${plural(all.length, 'initiative')} in total · ${s.repoKind === 'server' ? 'shared with everyone who uses this site' : s.repoKind === 'shared' ? 'shared with everyone who can open this page' : 'saved in this browser only'}.</p>
+    <p class="tiny">${plural(all.length, 'initiative')} in total · ${s.repoKind === 'server' && s.auth && s.auth.user && s.auth.user.role !== 'admin' && (s.auth.user.role === 'vendor' || s.auth.user.scope === 'own') ? 'you see only the initiatives you created' : s.repoKind === 'server' ? 'shared with everyone who uses this site' : s.repoKind === 'shared' ? 'shared with everyone who can open this page' : 'saved in this browser only'}.</p>
     ${deletedSection(s)}
   </section>`;
 }

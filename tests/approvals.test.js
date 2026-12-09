@@ -8,7 +8,11 @@ import path from 'node:path';
 import pg from 'pg';
 import { addWorkingDays, fingerprint } from '../server/approvals.mjs';
 import { newInitiative } from '../js/engine/initiative.js';
-import { newRow, baselineAnswers } from '../js/engine/proficiency.js';
+import { newRow, baselineAnswers, deriveRow } from '../js/engine/proficiency.js';
+import { parseTransactionRows } from '../js/engine/transactions.js';
+import { emptyPaths, toggleRole } from '../js/engine/mapping.js';
+import { gates as initiativeGates } from '../js/engine/initiative.js';
+import { TEMPLATE_COLUMNS, TEMPLATE_EXAMPLES } from '../js/rules/workbook.js';
 
 const URL_ = process.env.TEST_DATABASE_URL;
 const skip = !URL_ && 'set TEST_DATABASE_URL to run the approval tests';
@@ -238,4 +242,81 @@ test('whoever reviewed a submission cannot also approve it; admins can step in t
   assert.equal(st3(r.data, 'ap5').status, 'pending');
   const actions = (await call('GET', '/api/admin/audit?limit=300', { cookie: admin })).data.items.map(e => e.action);
   assert.ok(actions.includes('approval.review_passed')); assert.ok(actions.includes('approval.review_returned'));
+});
+
+// ---- vendors ----
+// An initiative with every learning path confirmed, ready for the Design Document gate.
+function handoffReady(id, name) {
+  const i = newInitiative(id);
+  Object.assign(i, { created: true, needs: { name, outcome: 'Faster publishing.', processes: 'Content approval', goLive: '2027-02-01' } });
+  i.rows = [deriveRow({ persona: 'End users', answers: baselineAnswers('Essential') }), deriveRow({ persona: 'Super users', answers: baselineAnswers('Advanced') })];
+  i.capConfirmed = true; i.assessConfirmed = true;
+  i.paths = { ...emptyPaths(), transactions: parseTransactionRows([TEMPLATE_COLUMNS, ...TEMPLATE_EXAMPLES]).transactions };
+  i.paths = toggleRole(toggleRole(i.paths, 'End users', 'Requester', true), 'Super users', 'Budget Approver', true);
+  i.paths.generatedAt = 1; i.reviewed = { 'End users': true, 'Super users': true }; i.pathsConfirmed = true;
+  return i;
+}
+let vendor;
+test('vendor accounts: need a senior reviewer, always own initiatives only, never review', { skip }, async () => {
+  let r = await call('POST', '/api/admin/users', { cookie: admin, body: { displayName: 'Acme Learning', username: 'acme', role: 'vendor', scope: 'all' } });
+  assert.equal(r.status, 400); assert.match(r.data.message, /needs a reviewer/);
+  r = await call('POST', '/api/admin/users', { cookie: admin, body: { displayName: 'Acme Learning', username: 'acme', role: 'vendor', scope: 'all', reviewerId: 'TM-001' } });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.user.id, 'VN-001'); assert.equal(r.data.user.role, 'vendor'); assert.equal(r.data.user.scope, 'own');
+  vendor = await signIn('acme', r.data.temporaryPassword, 'vendor own pass phrase 7');
+  // Cannot be a reviewer, backup approver or delegate; cannot drop the reviewer; no admin panel.
+  assert.equal((await call('PATCH', '/api/admin/users/TM-003', { cookie: admin, body: { reviewerId: 'VN-001' } })).status, 400);
+  assert.equal((await call('PATCH', '/api/admin/users/VN-001', { cookie: admin, body: { reviewerId: null } })).status, 400);
+  assert.equal((await call('PATCH', '/api/admin/users/VN-001', { cookie: admin, body: { scope: 'all' } })).data.user.scope, 'own');
+  assert.equal((await call('PUT', '/api/admin/approvals', { cookie: admin, body: { backupApprover: 'VN-001' } })).status, 400);
+  assert.equal((await call('POST', '/api/admin/approvals/delegations', { cookie: admin, body: { userId: 'VN-001', from: '2026-01-01', to: '2099-01-10' } })).status, 400);
+  assert.equal((await call('GET', '/api/admin/users', { cookie: vendor })).status, 403);
+  // Someone who reviews others cannot become a vendor.
+  assert.equal((await call('PATCH', '/api/admin/users/TM-001', { cookie: admin, body: { role: 'vendor' } })).status, 400);
+});
+
+test('a vendor sees only the initiatives they created', { skip }, async () => {
+  version = 0;
+  const own = handoffReady('vn1', 'Vendor Hub');
+  assert.equal(initiativeGates(own).handoff, true);
+  assert.equal((await save(vendor, own)).status, 200);
+  const ids = (await call('GET', '/api/initiatives', { cookie: vendor })).data.items.map(x => x.id);
+  assert.deepEqual(ids, ['vn1']);
+  const other = ready(); other.id = 'ap1';
+  assert.equal((await call('PUT', '/api/initiatives/ap1', { cookie: vendor, body: { data: other, baseVersion: 1 } })).status, 403);
+  assert.equal((await call('GET', '/api/approvals/ap1/history', { cookie: vendor })).status, 403);
+  assert.equal((await call('POST', '/api/approvals/ap1/handoff/submit', { cookie: vendor })).status, 403);
+  // Team members and the admin still see it.
+  assert.ok((await call('GET', '/api/initiatives', { cookie: admin })).data.items.some(x => x.id === 'vn1'));
+});
+
+test('vendor Design Document: one gate, senior review, then the team lead approves', { skip }, async () => {
+  const st = d => (d.byInitiative.vn1 || {}).handoff || { status: 'none' };
+  assert.equal((await call('POST', '/api/approvals/vn1/define/submit', { cookie: vendor })).data.error, 'not_used');
+  let r = await call('POST', '/api/approvals/vn1/handoff/submit', { cookie: vendor, body: { note: 'Ready for review.' } });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.data.vendorInitiatives, ['vn1']);
+  assert.equal(st(r.data).status, 'in_review'); assert.equal(st(r.data).reviewerName, 'Team member 1');
+  assert.equal(r.data.canApprove, false);
+  assert.equal((await call('POST', '/api/approvals/vn1/handoff/approve', { cookie: admin })).data.message, 'This submission is still with its reviewer.');
+  assert.equal((await call('POST', '/api/approvals/vn1/handoff/pass', { cookie: vendor })).data.error, 'self');
+  const q = (await call('GET', '/api/approvals/queue', { cookie: m1 })).data.items.find(x => x.initiativeId === 'vn1');
+  assert.equal(q.gateLabel, 'Design Document'); assert.equal(q.stage, 'review'); assert.equal(q.canDecide, true);
+  r = await call('POST', '/api/approvals/vn1/handoff/pass', { cookie: m1, body: { comment: 'Document reads well.' } });
+  assert.equal(st(r.data).status, 'pending');
+  assert.equal((await call('POST', '/api/approvals/vn1/handoff/approve', { cookie: m1 })).data.error, 'self');
+  assert.equal((await call('POST', '/api/approvals/vn1/handoff/approve', { cookie: vendor })).data.error, 'self');
+  r = await call('POST', '/api/approvals/vn1/handoff/approve', { cookie: admin, body: { comment: 'Approved.' } });
+  assert.equal(st(r.data).status, 'approved');
+  const v = (await call('GET', '/api/approvals/status', { cookie: vendor })).data;
+  assert.equal(st(v).status, 'approved'); assert.equal(st(v).reviewedByName, 'Team member 1');
+});
+
+test('a vendor without an active reviewer cannot submit the Design Document', { skip }, async () => {
+  await raw.query(`UPDATE users SET reviewer_id = NULL WHERE id = 'VN-001'`);
+  version = 0;
+  assert.equal((await save(vendor, handoffReady('vn2', 'Second Vendor Hub'))).status, 200);
+  const r = await call('POST', '/api/approvals/vn2/handoff/submit', { cookie: vendor });
+  assert.equal(r.data.error, 'no_reviewer');
+  await raw.query(`UPDATE users SET reviewer_id = 'TM-001' WHERE id = 'VN-001'`);
 });

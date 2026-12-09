@@ -5,6 +5,9 @@
 //   admin   everything, plus the admin panel (accounts, limits, audit log)
 //   member  the whole tool by default; the admin can restrict create, edit, delete/restore, Rafeeq,
 //           a daily Rafeeq limit, all or only own initiatives, and an access end date
+//   vendor  the whole tool (same limits as a member), but only ever sees initiatives they created.
+//           Needs a senior reviewer: their Design Document is reviewed by that person, then approved
+//           by the team lead (admin). Vendors never review, approve or use the admin panel.
 //
 // First start creates AD-001 (admin) and TM-001..TM-003 (team members). The admin's first password
 // comes from ADMIN_INITIAL_PASSWORD and must be changed at first sign-in. Members start "not set up"
@@ -19,7 +22,7 @@ import crypto from 'node:crypto';
 const SCRYPT = { N: 16384, r: 8, p: 5, keylen: 32, maxmem: 64 * 1024 * 1024 };
 const IDLE_MS = 4 * 3600 * 1000, ABSOLUTE_MS = 12 * 3600 * 1000, TOUCH_MS = 5 * 60 * 1000;
 const MAX_FAILS = 5, LOCK_MS = 15 * 60 * 1000;
-export const ROLES = ['admin', 'member'];
+export const ROLES = ['admin', 'member', 'vendor'];
 export const PERMS = ['create', 'edit', 'delete', 'rafeeq'];
 const DEFAULT_PERMS = { create: true, edit: true, delete: true, rafeeq: true };
 const COMMON = new Set(['password', 'password1', 'password123', '123456789012', 'qwertyuiopas', 'welcome12345', 'changeme1234', 'letmein12345', 'administrator', 'p@ssw0rd1234']);
@@ -66,7 +69,10 @@ export const AUTH_MIGRATIONS = [
      PRIMARY KEY (user_id, day)
    )`,
   // Junior team members have a reviewer who checks their gate submissions before the approver.
-  `ALTER TABLE users ADD COLUMN IF NOT EXISTS reviewer_id text`
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS reviewer_id text`,
+  // Vendor accounts.
+  `ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check`,
+  `ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('admin', 'member', 'vendor'))`
 ];
 
 // ---- passwords ----
@@ -112,7 +118,7 @@ export function publicUser(u) {
   const p = { ...DEFAULT_PERMS, ...(u.permissions || {}) };
   return {
     id: u.id, username: u.username, displayName: u.display_name, role: u.role, status: u.status,
-    mustChange: u.must_change, scope: admin ? 'all' : u.scope, rafeeqDailyLimit: u.rafeeq_daily_limit, reviewerId: u.reviewer_id || null,
+    mustChange: u.must_change, scope: admin ? 'all' : u.role === 'vendor' ? 'own' : u.scope, rafeeqDailyLimit: u.rafeeq_daily_limit, reviewerId: u.reviewer_id || null,
     expiresAt: u.expires_at ? new Date(u.expires_at).toISOString().slice(0, 10) : null,
     permissions: Object.fromEntries(PERMS.map(k => [k, admin ? true : !!p[k]])),
     lastLoginAt: u.last_login_at, createdAt: u.created_at,
@@ -154,7 +160,7 @@ export async function openAuth(pool, env = process.env) {
   const getUser = async id => (await pool.query(`SELECT * FROM users WHERE id = $1`, [id])).rows[0] || null;
 
   async function nextId(role) {
-    const prefix = role === 'admin' ? 'AD-' : 'TM-';
+    const prefix = role === 'admin' ? 'AD-' : role === 'vendor' ? 'VN-' : 'TM-';
     const { rows } = await pool.query(`SELECT id FROM users WHERE id LIKE $1`, [prefix + '%']);
     const max = rows.reduce((m, r) => Math.max(m, parseInt(r.id.slice(3), 10) || 0), 0);
     return prefix + String(max + 1).padStart(3, '0');
@@ -195,7 +201,22 @@ export async function openAuth(pool, env = process.env) {
     if (u && v.reviewer_id === u.id) throw bad('A person cannot review their own work.');
     const r = await getUser(v.reviewer_id);
     if (!r || r.status === 'disabled') throw bad('Choose an active account as the reviewer.');
+    if (r.role === 'vendor') throw bad('A vendor cannot review other people\'s work. Choose a team member or admin.');
     if (u && r.reviewer_id === u.id) throw bad(`${r.display_name} is reviewed by this person, so cannot also review them.`);
+  }
+
+  // Vendors always see only their own initiatives and must have a reviewer; nobody reviews for a vendor
+  // account (it cannot become a vendor while it reviews others).
+  async function vendorRules(v, u) {
+    const role = v.role || (u && u.role);
+    if (role !== 'vendor') return;
+    v.scope = 'own';
+    const reviewer = v.reviewer_id !== undefined ? v.reviewer_id : u && u.reviewer_id;
+    if (!reviewer) throw bad('A vendor needs a reviewer: choose the senior team member who reviews their Design Document.');
+    if (u && u.role !== 'vendor') {
+      const { rows } = await pool.query(`SELECT display_name FROM users WHERE reviewer_id = $1 AND status <> 'disabled' LIMIT 1`, [u.id]);
+      if (rows[0]) throw bad(`This person reviews ${rows[0].display_name}. Choose another reviewer for them first.`);
+    }
   }
 
   return {
@@ -239,6 +260,7 @@ export async function openAuth(pool, env = process.env) {
         return null;
       }
       if (now - new Date(r.s_seen) > TOUCH_MS) await pool.query(`UPDATE sessions SET last_seen = now() WHERE token_hash = $1`, [h]);
+      if (r.role === 'vendor') r.scope = 'own';
       return r;
     },
     async logout(token, user, ip) { if (token) await pool.query(`DELETE FROM sessions WHERE token_hash = $1`, [sha(token)]); if (user) await audit(user.id, 'logout', user.id, null, ip); },
@@ -270,6 +292,7 @@ export async function openAuth(pool, env = process.env) {
     async createUser(admin, body, ip) {
       const v = validEdits(body, { creating: true });
       await checkReviewer(v, null);
+      await vendorRules(v, null);
       if ((await pool.query(`SELECT 1 FROM users WHERE username = $1`, [v.username])).rows[0]) throw bad('That username is already taken.', 'taken');
       const id = await nextId(v.role), temp = temporaryPassword();
       await pool.query(`INSERT INTO users (id, username, display_name, role, status, password_hash, must_change, permissions, scope, rafeeq_daily_limit, expires_at, reviewer_id)
@@ -283,11 +306,12 @@ export async function openAuth(pool, env = process.env) {
       if (!u) throw bad('No such account.', 'not_found');
       const v = validEdits(body);
       await checkReviewer(v, u);
+      await vendorRules(v, u);
       if ((v.role || u.role) === 'admin') v.reviewer_id = null;   // admins are not reviewed
       if (v.username && v.username !== u.username && (await pool.query(`SELECT 1 FROM users WHERE username = $1`, [v.username])).rows[0]) throw bad('That username is already taken.', 'taken');
       const losesAdmin = u.role === 'admin' && u.status === 'active' && ((v.role && v.role !== 'admin') || v.status === 'disabled' || (v.expires_at && expired({ expires_at: v.expires_at })));
       if (losesAdmin && (await activeAdmins(u.id)) === 0) throw bad('Keep at least one active admin account.', 'last_admin');
-      if (id === admin.id && (v.role === 'member' || v.status === 'disabled')) throw bad('You cannot remove your own admin access. Ask another admin.', 'self');
+      if (id === admin.id && ((v.role && v.role !== 'admin') || v.status === 'disabled')) throw bad('You cannot remove your own admin access. Ask another admin.', 'self');
       if (v.status === 'active' && !u.password_hash) delete v.status;   // stays "not set up" until a password is issued
       const keys = Object.keys(v);
       if (!keys.length) return publicUser(u);
