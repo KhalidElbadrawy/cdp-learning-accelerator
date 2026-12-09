@@ -11,6 +11,8 @@ const FEATURES = [
   ['Rafeeq, your AI companion', 'Polishes wording and suggests improvements on every screen.'],
   ['Review and approval gates', 'Senior review, team-lead approval and escalation, with a full activity log.']
 ];
+// The headline arrives word by word; the last two words are accented and underlined.
+const HEADLINE = [['Turn'], ['platform'], ['change'], ['into'], ['user', 1], ['adoption.', 1]];
 const orbitDelay = () => -(Date.now() % 600000) / 1000;
 
 // "Sign in" only when sign-in is on and nobody is signed in; otherwise the button opens the Dashboard.
@@ -28,7 +30,7 @@ export function landingView(s) {
         <div class="landing-grid">
           <div class="landing-copy">
             <span class="eyebrow">Common Digital Platforms · Learning Framework</span>
-            <h1>Turn platform change into <span>user adoption.</span></h1>
+            <h1 aria-label="Turn platform change into user adoption.">${HEADLINE.map(([w, acc], i) => `<span class="lw${acc ? ' acc' : ''}" aria-hidden="true"><i style="--i:${i}">${w}</i></span>`).join(' ')}</h1>
             <p>One guided flow from business need to a vendor-ready Design Document, with Rafeeq, your AI companion, at every step.</p>
             <div class="landing-cta">
               <button class="btn landing-main" type="button" data-act="landing-start">Start a new initiative ${icon('arrow', 15)}</button>
