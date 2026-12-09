@@ -6,8 +6,8 @@
 //   member  the whole tool by default; the admin can restrict create, edit, delete/restore, Rafeeq,
 //           a daily Rafeeq limit, all or only own initiatives, and an access end date
 //   vendor  the whole tool (same limits as a member), but only ever sees initiatives they created.
-//           Needs a senior reviewer: their Design Document is reviewed by that person, then approved
-//           by the team lead (admin). Vendors never review, approve or use the admin panel.
+//           Needs a senior reviewer, who OKs every gate; the Design Document then also needs the team
+//           lead (admin). Vendors never review, approve or use the admin panel.
 //
 // First start creates AD-001 (admin) and TM-001..TM-003 (team members). The admin's first password
 // comes from ADMIN_INITIAL_PASSWORD and must be changed at first sign-in. Members start "not set up"

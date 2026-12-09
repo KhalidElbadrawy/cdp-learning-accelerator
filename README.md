@@ -102,10 +102,14 @@ With a database connected, everyone signs in (`server/auth.mjs`). First start cr
 **Vendor** accounts (IDs `VN-001`, `VN-002`, …) are created by the admin with the Vendor role. A vendor
 uses the whole tool (the same per-account limits as a team member) but only ever sees the initiatives
 they created, under Ongoing and Completed. Each vendor needs a senior reviewer, chosen in the account
-form. Vendor initiatives have one approval gate, the **Design Document** gate: on the hand-off screen
-the vendor sees or creates the Design Document (no "send to vendor" step) and submits it. Their senior
-reviewer reviews it first, then the team lead (admin) gives the final approval, after which the final
-document can be downloaded. Vendors cannot review, approve or open the admin panel.
+form. Vendor initiatives go through every gate, and every gate goes to the senior reviewer first:
+- **Define** and **Learning and assessment**: the senior reviewer's OK approves the gate and opens the
+  next phase (or they send it back with a comment).
+- **Design Document** (the hand-off gate): on the hand-off screen the vendor sees or creates the Design
+  Document (no "send to vendor" step) and submits it. The senior reviewer reviews it, then the team lead
+  (admin) gives the final approval, after which the final document can be downloaded.
+
+Vendors cannot review, approve or open the admin panel.
 
 Team members can use the whole tool unless the admin restricts them. Per account the admin sets: role,
 active or disabled, access end date, create / edit / delete and restore / Rafeeq, a daily Rafeeq limit

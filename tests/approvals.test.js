@@ -290,33 +290,39 @@ test('a vendor sees only the initiatives they created', { skip }, async () => {
   assert.ok((await call('GET', '/api/initiatives', { cookie: admin })).data.items.some(x => x.id === 'vn1'));
 });
 
-test('vendor Design Document: one gate, senior review, then the team lead approves', { skip }, async () => {
-  const st = d => (d.byInitiative.vn1 || {}).handoff || { status: 'none' };
-  assert.equal((await call('POST', '/api/approvals/vn1/define/submit', { cookie: vendor })).data.error, 'not_used');
+test('vendor gates: the senior reviewer OKs Define and Learning; the Design Document also needs the team lead', { skip }, async () => {
+  const st = (d, g) => (d.byInitiative.vn1 || {})[g] || { status: 'none' };
+  assert.equal((await call('POST', '/api/approvals/vn1/handoff/submit', { cookie: vendor })).data.error, 'order');
+  for (const g of ['define', 'learning']) {
+    let r = await call('POST', `/api/approvals/vn1/${g}/submit`, { cookie: vendor });
+    assert.equal(st(r.data, g).status, 'in_review'); assert.equal(st(r.data, g).reviewerName, 'Team member 1');
+    assert.equal((await call('POST', `/api/approvals/vn1/${g}/approve`, { cookie: admin })).data.message, 'This submission is still with its reviewer.');
+    r = await call('POST', `/api/approvals/vn1/${g}/pass`, { cookie: m1, body: { comment: 'OK to go.' } });
+    assert.equal(st(r.data, g).status, 'approved'); assert.equal(st(r.data, g).decidedAs, 'reviewer'); assert.equal(st(r.data, g).decidedByName, 'Team member 1');
+  }
   let r = await call('POST', '/api/approvals/vn1/handoff/submit', { cookie: vendor, body: { note: 'Ready for review.' } });
   assert.equal(r.status, 200);
   assert.deepEqual(r.data.vendorInitiatives, ['vn1']);
-  assert.equal(st(r.data).status, 'in_review'); assert.equal(st(r.data).reviewerName, 'Team member 1');
+  assert.equal(st(r.data, 'handoff').status, 'in_review');
   assert.equal(r.data.canApprove, false);
-  assert.equal((await call('POST', '/api/approvals/vn1/handoff/approve', { cookie: admin })).data.message, 'This submission is still with its reviewer.');
   assert.equal((await call('POST', '/api/approvals/vn1/handoff/pass', { cookie: vendor })).data.error, 'self');
   const q = (await call('GET', '/api/approvals/queue', { cookie: m1 })).data.items.find(x => x.initiativeId === 'vn1');
   assert.equal(q.gateLabel, 'Design Document'); assert.equal(q.stage, 'review'); assert.equal(q.canDecide, true);
   r = await call('POST', '/api/approvals/vn1/handoff/pass', { cookie: m1, body: { comment: 'Document reads well.' } });
-  assert.equal(st(r.data).status, 'pending');
+  assert.equal(st(r.data, 'handoff').status, 'pending');
   assert.equal((await call('POST', '/api/approvals/vn1/handoff/approve', { cookie: m1 })).data.error, 'self');
   assert.equal((await call('POST', '/api/approvals/vn1/handoff/approve', { cookie: vendor })).data.error, 'self');
   r = await call('POST', '/api/approvals/vn1/handoff/approve', { cookie: admin, body: { comment: 'Approved.' } });
-  assert.equal(st(r.data).status, 'approved');
+  assert.equal(st(r.data, 'handoff').status, 'approved'); assert.equal(st(r.data, 'handoff').decidedAs, 'admin');
   const v = (await call('GET', '/api/approvals/status', { cookie: vendor })).data;
-  assert.equal(st(v).status, 'approved'); assert.equal(st(v).reviewedByName, 'Team member 1');
+  assert.equal(st(v, 'handoff').status, 'approved'); assert.equal(st(v, 'handoff').reviewedByName, 'Team member 1');
 });
 
-test('a vendor without an active reviewer cannot submit the Design Document', { skip }, async () => {
+test('a vendor without an active reviewer cannot submit any gate', { skip }, async () => {
   await raw.query(`UPDATE users SET reviewer_id = NULL WHERE id = 'VN-001'`);
   version = 0;
   assert.equal((await save(vendor, handoffReady('vn2', 'Second Vendor Hub'))).status, 200);
-  const r = await call('POST', '/api/approvals/vn2/handoff/submit', { cookie: vendor });
+  const r = await call('POST', '/api/approvals/vn2/define/submit', { cookie: vendor });
   assert.equal(r.data.error, 'no_reviewer');
   await raw.query(`UPDATE users SET reviewer_id = 'TM-001' WHERE id = 'VN-001'`);
 });

@@ -13,9 +13,10 @@
 // Who can approve: admins; a team member during a delegation the admin set (from/to dates); and the
 // backup approver for submissions that have escalated. Nobody approves their own submission.
 //
-// Vendor initiatives (created by a vendor account) have one gate only: the Design Document (the
-// handoff gate). It always goes to a senior reviewer first (the vendor's reviewer), then to the team
-// lead (admin) for final approval. Vendors never review or approve.
+// Vendor initiatives (created by a vendor account) go through every gate, and every gate goes to a
+// senior reviewer first (the vendor's reviewer). For Define and Learning and assessment the reviewer's
+// OK approves the gate; the Design Document (handoff) gate then goes to the team lead (admin) for final
+// approval. Vendors never review or approve.
 //
 // Escalation: a pending submission is overdue after OVERDUE working days (Monday to Friday) and
 // escalates to the backup approver after ESCALATE more. Times are counted in APPROVAL_TZ (default UTC).
@@ -37,7 +38,7 @@ export const GATES = [
     } }
 ];
 const gateIndex = key => GATES.findIndex(g => g.key === key);
-export const VENDOR_GATES = ['handoff'];
+export const LEAD_GATES = ['handoff'];   // on vendor initiatives, the only gates the team lead approves
 const gateLabel = (key, vendor) => (vendor && key === 'handoff' ? 'Design Document' : GATES[gateIndex(key)].label);
 
 const MIGRATIONS = [
@@ -224,7 +225,7 @@ export async function openApprovals(pool, auth, env = process.env) {
       }
       return {
         gates: GATES.map(g => ({ key: g.key, label: g.label, screen: g.screen, checks: g.checks, readyText: g.readyText })),
-        vendorGates: VENDOR_GATES, vendorInitiatives: [...(await vendorOwned(ids))],
+        leadGates: LEAD_GATES, vendorInitiatives: [...(await vendorOwned(ids))],
         byInitiative, waiting, canApprove: await canApproveAnything(user, s), isReviewer,
         delegation: delegation ? { from: delegation.from_date, to: delegation.to_date } : null,
         isBackup: !!(user && s.backupApprover === user.id), settings: { overdueDays: s.overdueDays, escalateDays: s.escalateDays }
@@ -280,14 +281,18 @@ export async function openApprovals(pool, auth, env = process.env) {
       if (!canReview(user, r)) throw bad('forbidden', 'Only the assigned reviewer (or an admin) can review this.');
       const text = comment ? String(comment).replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, 2000) : '';
       if (decision === 'returned' && !text) throw bad('invalid', 'Say what needs to change before sending it back.');
+      let final = false;
       if (decision === 'passed') {
         const ini = await loadInitiative(initiativeId);
         if (fingerprint(gateKey, ini.data) !== r.fingerprint) throw bad('conflict', 'The initiative changed after it was submitted. Send it back so it can be resubmitted.');
-        await pool.query(`UPDATE approval_requests SET status = 'pending', reviewed_by = $2, reviewed_at = now(), review_comment = $3, queued_at = now() WHERE id = $1`, [r.id, user.id, text || null]);
+        // On a vendor initiative the senior reviewer's OK approves every gate except the Design Document.
+        final = ini.vendor && !LEAD_GATES.includes(gateKey);
+        if (final) await pool.query(`UPDATE approval_requests SET status = 'approved', reviewed_by = $2, reviewed_at = now(), review_comment = $3, decided_by = $2, decided_at = now(), decided_as = 'reviewer', comment = $3 WHERE id = $1`, [r.id, user.id, text || null]);
+        else await pool.query(`UPDATE approval_requests SET status = 'pending', reviewed_by = $2, reviewed_at = now(), review_comment = $3, queued_at = now() WHERE id = $1`, [r.id, user.id, text || null]);
       } else {
         await pool.query(`UPDATE approval_requests SET status = 'returned', reviewed_by = $2, reviewed_at = now(), review_comment = $3, decided_by = $2, decided_at = now(), decided_as = 'reviewer', comment = $3 WHERE id = $1`, [r.id, user.id, text]);
       }
-      await auth.audit(user.id, decision === 'passed' ? 'approval.review_passed' : 'approval.review_returned', initiativeId, { gate: gateKey, requestId: Number(r.id), steppedIn: r.reviewer_id !== user.id });
+      await auth.audit(user.id, final ? 'approval.approved' : decision === 'passed' ? 'approval.review_passed' : 'approval.review_returned', initiativeId, { gate: gateKey, requestId: Number(r.id), steppedIn: r.reviewer_id !== user.id, as: final ? 'reviewer' : undefined });
     },
 
     async submit(user, initiativeId, gateKey, note) {
@@ -295,11 +300,10 @@ export async function openApprovals(pool, auth, env = process.env) {
       if (gi < 0) throw bad('not_found', 'No such gate.');
       const ini = await loadInitiative(initiativeId);
       if (user.role !== 'admin' && user.scope === 'own' && ini.created_by !== user.id) throw bad('forbidden', 'You can only submit your own initiatives.');
-      if (ini.vendor && !VENDOR_GATES.includes(gateKey)) throw bad('not_used', 'Vendor initiatives have one gate: the Design Document.');
       const cur = await current(initiativeId);
       if (cur[gateKey] && ['pending', 'in_review'].includes(cur[gateKey].status)) throw bad('conflict', 'This gate is already waiting for review or approval.');
       if (approvedOk(cur[gateKey])) throw bad('conflict', 'This gate is already approved.');
-      for (const g of GATES.slice(0, gi)) if (!(ini.vendor && !VENDOR_GATES.includes(g.key)) && !approvedOk(cur[g.key])) throw bad('order', `The ${g.label} gate must be approved first.`);
+      for (const g of GATES.slice(0, gi)) if (!approvedOk(cur[g.key])) throw bad('order', `The ${g.label} gate must be approved first.`);
       const init = normalizeInitiative(ini.data);
       if (!init || !GATES[gi].ready(initiativeGates(init))) throw bad('not_ready', GATES[gi].readyText);
       const text = note ? String(note).replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, 1000) : null;
@@ -309,7 +313,7 @@ export async function openApprovals(pool, auth, env = process.env) {
       const me = await auth.getUser(user.id);
       const active = async id => { const u = id && id !== user.id ? await auth.getUser(id) : null; return u && u.status === 'active' && u.role !== 'vendor' ? u : null; };
       const reviewer = (await active(me && me.reviewer_id)) || (ini.vendor ? await active(ini.creator_reviewer) : null);
-      if (ini.vendor && !reviewer) throw bad('no_reviewer', 'The Design Document needs a senior team member to review it first, and no active reviewer is assigned. Ask the team lead to choose one in the admin panel.');
+      if (ini.vendor && !reviewer) throw bad('no_reviewer', 'Vendor work needs a senior team member to review it first, and no active reviewer is assigned. Ask the team lead to choose one in the admin panel.');
       const inReview = !!reviewer;
       const { rows } = await pool.query(`INSERT INTO approval_requests (initiative_id, gate, status, submitted_by, note, fingerprint, reviewer_id, queued_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
         [initiativeId, gateKey, inReview ? 'in_review' : 'pending', user.id, text || null, fingerprint(gateKey, ini.data), inReview ? reviewer.id : null, inReview ? null : new Date()]);

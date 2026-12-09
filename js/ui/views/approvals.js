@@ -2,13 +2,13 @@
 // settings in the admin panel, and short status labels for lists.
 import { esc, icon, each, when } from '../dom.js';
 import { gates } from '../../engine/initiative.js';
-import { gateApplies, isVendorInit } from '../store.js';
+import { isVendorInit, reviewerFinal } from '../store.js';
 
 const READY = { define: g => g.capability, learning: g => g.assessConfirmed, handoff: g => g.handoff };
 const NEXT = { define: ['learning', 'Continue to Learning Modes'], learning: ['upload', 'Continue to Upload Activities'], handoff: null };
 const fmt = d => (d ? new Date(d).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
 const day = d => (d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '');
-const AS = { admin: '', delegate: ' (delegated approver)', backup: ' (backup approver, after escalation)', reviewer: ' (reviewer)' };
+const AS = { admin: '', delegate: ' (delegated approver)', backup: ' (backup approver, after escalation)', reviewer: ' (senior reviewer)' };
 
 export const gateState = (s, id, key) => ((s.approvals.byInitiative || {})[id] || {})[key] || { status: 'none' };
 // A gate's name for one initiative: on vendor initiatives the hand-off gate is the Design Document gate.
@@ -37,11 +37,11 @@ export function gatePanel(s, init, key) {
   const a = s.approvals;
   if (!a.enabled || !init || !init.created) return '';
   const g0 = (a.gates || []).find(g => g.key === key);
-  if (!g0 || !gateApplies(s, init.id, key)) return '';
-  const vendor = isVendorInit(s, init.id);
-  const gate = vendor ? { ...g0, label: gateName(s, init.id, key), checks: VENDOR_CHECKS } : g0;
+  if (!g0) return '';
+  const vendor = isVendorInit(s, init.id), doc = vendor && key === 'handoff', final = reviewerFinal(s, init.id, key);
+  const gate = doc ? { ...g0, label: gateName(s, init.id, key), checks: VENDOR_CHECKS } : g0;
   const st = gateState(s, init.id, key), me = s.auth.user;
-  const order = (a.gates || []).map(g => g.key).filter(k => gateApplies(s, init.id, k));
+  const order = (a.gates || []).map(g => g.key);
   const earlier = order.slice(0, order.indexOf(key)).filter(k => gateState(s, init.id, k).status !== 'approved');
   const ready = READY[key] ? READY[key](gates(init)) : false;
   const busy = a.busy === key;
@@ -52,19 +52,19 @@ export function gatePanel(s, init, key) {
     const next = NEXT[key];
     body = `${head('#8BD46A', `${esc(gate.label)} gate approved`)}
       <p class="small">Approved by <b>${esc(st.decidedByName)}</b>${AS[st.decidedAs] || ''} on ${esc(fmt(st.decidedAt))}.${st.comment ? ` “${esc(st.comment)}”` : ''}</p>
-      ${next ? `<div><button class="btn small" data-act="go" data-screen="${next[0]}">${esc(next[1])} ${icon('arrow', 14)}</button></div>` : vendor ? '<p class="small">The Design Document is approved and can now be downloaded.</p>' : '<p class="small">The Design Document can now be downloaded and sent to the vendor.</p>'}`;
+      ${next ? `<div><button class="btn small" data-act="go" data-screen="${next[0]}">${esc(next[1])} ${icon('arrow', 14)}</button></div>` : doc ? '<p class="small">The Design Document is approved and can now be downloaded.</p>' : '<p class="small">The Design Document can now be downloaded and sent to the vendor.</p>'}`;
   } else if (st.status === 'in_review') {
     const review = canReviewIt(s, st), mine = me && st.submittedBy === me.id, stepIn = review && st.reviewerId !== me.id;
     body = `${head('#66BEFF', `${esc(gate.label)} gate: with the reviewer`)}
       <div class="row" style="gap:8px;flex-wrap:wrap"><span class="chip info">Review by ${esc(st.reviewerName || '')}</span>${st.overdue ? '<span class="chip warn">Review overdue</span>' : `<span class="chip soft">Review due ${esc(fmt(st.dueAt))}</span>`}</div>
-      <p class="small">Submitted by <b>${esc(st.submittedByName)}</b> on ${esc(fmt(st.submittedAt))}.${st.note ? ` Note: “${esc(st.note)}”` : ''} ${esc(st.reviewerName || 'The reviewer')} checks it first, then passes it to the approver or sends it back. The initiative is read-only meanwhile.</p>
+      <p class="small">Submitted by <b>${esc(st.submittedByName)}</b> on ${esc(fmt(st.submittedAt))}.${st.note ? ` Note: “${esc(st.note)}”` : ''} ${esc(st.reviewerName || 'The reviewer')} ${final ? 'gives the OK, which opens the next phase, or sends it back' : 'checks it first, then passes it to the approver or sends it back'}. The initiative is read-only meanwhile.</p>
       ${review ? `${stepIn ? `<p class="small" style="color:var(--quantum-pale)">You are stepping in for ${esc(st.reviewerName)} as admin.</p>` : ''}
         <div class="field"><label for="ap-comment">Review comment <span class="tiny">(required to send it back)</span></label>
           <textarea class="textarea" id="ap-comment" rows="2" maxlength="2000" data-inp="approval-comment" placeholder="What is good, or what needs to change">${esc(a.comment || '')}</textarea></div>
         <div class="row" style="gap:10px;flex-wrap:wrap">
-          <button class="btn small" data-act="approval-review" data-id="${esc(init.id)}" data-gate="${key}" data-decision="pass" ${busy ? 'disabled' : ''}>${icon('check', 14)} Pass to approver</button>
+          <button class="btn small" data-act="approval-review" data-id="${esc(init.id)}" data-gate="${key}" data-decision="pass" ${final ? 'data-final="1"' : ''} ${busy ? 'disabled' : ''}>${icon('check', 14)} ${final ? 'Approve (senior OK)' : 'Pass to approver'}</button>
           <button class="btn small ghost" data-act="approval-review" data-id="${esc(init.id)}" data-gate="${key}" data-decision="send-back" ${busy ? 'disabled' : ''}>Send back for changes</button>
-        </div><p class="tiny">Whoever reviews a submission cannot also approve it.</p>` : ''}
+        </div><p class="tiny">${final ? 'This is a vendor initiative: your OK approves this gate. The Design Document gate later also goes to the team lead.' : 'Whoever reviews a submission cannot also approve it.'}</p>` : ''}
       ${when(mine || (me && me.role === 'admin'), `<div><button class="btn small ghost" data-act="approval-act" data-id="${esc(init.id)}" data-gate="${key}" data-action="withdraw" ${busy ? 'disabled' : ''}>Withdraw submission</button></div>`)}`;
   } else if (st.status === 'pending') {
     const decide = canDecide(s, st), mine = me && st.submittedBy === me.id;
@@ -89,13 +89,14 @@ export function gatePanel(s, init, key) {
     body = `${head(returned || changed ? '#F5A3F5' : '#66BEFF', `${esc(gate.label)} gate: ${returned ? 'returned for changes' : changed ? 'changed after approval' : 'approval needed'}`)}
       ${returned ? `<div class="notice warn">${icon('alert', 16, '#F5A3F5')}<span><b>${esc(st.decidedByName)}</b>${st.decidedAs === 'reviewer' ? ' (reviewer) sent it back' : ' returned it'} on ${esc(fmt(st.decidedAt))}: “${esc(st.comment || '')}” Make the changes, then submit again.</span></div>` : ''}
       ${changed ? `<div class="notice warn">${icon('alert', 16, '#F5A3F5')}<span>This gate was approved by ${esc(st.decidedByName)} on ${esc(day(st.decidedAt))}, but something it covers changed on ${esc(day(st.changedAt))}. Submit it again; later steps wait until it is re-approved.</span></div>` : ''}
-      ${vendor ? `<p class="small">When the Design Document is ready, submit it: a senior team member reviews it first, then the team lead gives the final review and approval. You can see the document below at any time; the final copy can be downloaded once it is approved.</p>
+      ${doc ? `<p class="small">When the Design Document is ready, submit it: a senior team member reviews it first, then the team lead gives the final review and approval. You can see the document below at any time; the final copy can be downloaded once it is approved.</p>
       <p class="small">Checked: ${esc(gate.checks)}.</p>` : ''}
+      ${final ? `<p class="small">Before the next phase opens, your senior reviewer checks: ${esc(gate.checks)}. Their OK approves this gate.</p>` : ''}
       <p class="small" ${vendor ? 'hidden' : ''}>Before the next phase opens, an approver checks: ${esc(gate.checks)}. Overdue after ${a.settings.overdueDays} working day${a.settings.overdueDays === 1 ? '' : 's'}; escalated to the backup approver after ${a.settings.escalateDays} more.</p>
       ${blocked ? `<p class="small" style="color:var(--quantum-pale)">${blocked}</p>` : ''}
       <div class="field"><label for="ap-note">Note for the ${vendor ? 'reviewer' : 'approver'} <span class="tiny">(optional)</span></label>
         <textarea class="textarea" id="ap-note" rows="2" maxlength="1000" data-inp="approval-note" placeholder="Anything the ${vendor ? 'reviewer' : 'approver'} should know">${esc(a.note || '')}</textarea></div>
-      <div><button class="btn small" data-act="approval-act" data-id="${esc(init.id)}" data-gate="${key}" data-action="submit" ${blocked || busy ? 'disabled' : ''}>${icon('shield', 14)} ${vendor ? 'Submit Design Document for review' : 'Submit for approval'}</button></div>`;
+      <div><button class="btn small" data-act="approval-act" data-id="${esc(init.id)}" data-gate="${key}" data-action="submit" ${blocked || busy ? 'disabled' : ''}>${icon('shield', 14)} ${doc ? 'Submit Design Document for review' : vendor ? 'Submit for review' : 'Submit for approval'}</button></div>`;
   }
   const hist = a.historyFor === init.id && Array.isArray(a.history) ? `<div class="table-wrap"><table class="data"><thead><tr><th>Gate</th><th>Outcome</th><th>Submitted</th><th>Decided</th><th>Comment</th></tr></thead><tbody>
     ${each(a.history, h => `<tr><td class="small">${esc(gateName(s, init.id, h.gate))}</td>
@@ -109,7 +110,7 @@ export function gatePanel(s, init, key) {
 // Short label for lists: the furthest gate's state.
 export function approvalLabel(s, id) {
   if (!s.approvals.enabled) return '';
-  const order = (s.approvals.gates || []).map(g => g.key).filter(k => gateApplies(s, id, k));
+  const order = (s.approvals.gates || []).map(g => g.key);
   for (const k of order.slice().reverse()) {
     const st = gateState(s, id, k), label = gateName(s, id, k);
     if (st.status === 'in_review') return `${label}: with the reviewer (${st.reviewerName || ''})${st.overdue ? ', overdue' : ''}`;
@@ -156,7 +157,7 @@ export function approvalSettingsView(s) {
       <p class="small">A team member with a reviewer sends each gate submission to that reviewer first. The reviewer passes it to the approver or sends it back with a comment. Whoever reviews a submission cannot also approve it, and an admin can step in for a reviewer. The escalation clock below starts when a submission reaches the approver; a review is overdue after the same number of working days.</p>
       ${reviewed.length ? `<div class="table-wrap"><table class="data"><thead><tr><th>Person</th><th>Reviewed by</th></tr></thead><tbody>
         ${each(reviewed, u => `<tr><td class="small">${esc(u.displayName)} <span class="tiny">${esc(u.id)}${u.role === 'vendor' ? ' · vendor' : ''}</span></td><td class="small">${esc(nameOf(u.reviewerId))} <span class="tiny">${esc(u.reviewerId)}</span></td></tr>`)}</tbody></table></div>` : '<p class="small">Nobody has a reviewer yet.</p>'}
-      <p class="tiny">Set or change a reviewer in Accounts: Edit the person, then choose a Reviewer. Vendors always have one: their Design Document is reviewed by that senior team member, then approved by the team lead.</p>
+      <p class="tiny">Set or change a reviewer in Accounts: Edit the person, then choose a Reviewer. Vendors always have one: that senior team member's OK approves the vendor's Define and Learning gates, and reviews the Design Document before the team lead's final approval.</p>
     </div>
     <form class="card" data-submit="approval-settings" novalidate>
       <h3 class="h3" style="font-size:17px">Escalation</h3>
@@ -189,8 +190,8 @@ export function approvalSettingsView(s) {
 // Gate approvals for the Design Document's sign-off section, or null without approvals.
 export function docApprovals(s, id) {
   if (!s.approvals.enabled) return null;
-  const AS2 = { delegate: ' (delegated approver)', backup: ' (backup approver)' };
-  return (s.approvals.gates || []).filter(g => gateApplies(s, id, g.key)).map(g => {
+  const AS2 = { delegate: ' (delegated approver)', backup: ' (backup approver)', reviewer: ' (senior reviewer)' };
+  return (s.approvals.gates || []).map(g => {
     const st = gateState(s, id, g.key);
     return { gate: gateName(s, id, g.key), status: st.status, statusText: { none: 'Not submitted', in_review: 'With the reviewer', pending: 'Waiting for approval', returned: 'Returned for changes', changed: 'Needs re-approval' }[st.status] || st.status,
       submittedBy: st.submittedByName, submittedAt: day(st.submittedAt), reviewedBy: st.reviewedByName, reviewedAt: day(st.reviewedAt), decidedBy: st.decidedByName, decidedAt: day(st.decidedAt), as: AS2[st.decidedAs] || '', comment: st.comment };

@@ -1,5 +1,5 @@
 // Actions for approval gates, and the rule that keeps screens past an unapproved gate closed.
-import { state, render, say, go, gateApplies } from './store.js';
+import { state, render, say, go } from './store.js';
 import { approvalsApi } from '../services/approvals.js';
 import { setOpenGuard } from '../engine/initiative.js';
 
@@ -8,8 +8,7 @@ const AFTER = {
   define: ['learning', 'assess', 'evidence', 'upload', 'classify', 'map', 'paths', 'pathedit', 'handoff'],
   learning: ['upload', 'classify', 'map', 'paths', 'pathedit', 'handoff']
 };
-// A gate that does not apply to the initiative (vendor initiatives) never holds screens closed.
-const approved = (id, key) => !gateApplies(state, id, key) || (((state.approvals.byInitiative || {})[id] || {})[key] || {}).status === 'approved';
+const approved = (id, key) => (((state.approvals.byInitiative || {})[id] || {})[key] || {}).status === 'approved';
 
 export function installApprovalGuard() {
   setOpenGuard({
@@ -36,7 +35,7 @@ export function blockedByApproval(init, screen) {
 
 function apply(st) {
   state.approvals = { ...state.approvals, enabled: true, gates: st.gates, byInitiative: st.byInitiative, waiting: st.waiting,
-    canApprove: st.canApprove, isReviewer: st.isReviewer, vendorInitiatives: st.vendorInitiatives || [], vendorGates: st.vendorGates || ['handoff'], delegation: st.delegation, isBackup: st.isBackup, settings: st.settings };
+    canApprove: st.canApprove, isReviewer: st.isReviewer, vendorInitiatives: st.vendorInitiatives || [], leadGates: st.leadGates || ['handoff'], delegation: st.delegation, isBackup: st.isBackup, settings: st.settings };
 }
 let pollTimer = null, lastSig = '';
 export async function refreshApprovals({ quiet = true } = {}) {
@@ -79,13 +78,13 @@ export const approvalClicks = {
     render();
   },
   'approval-review': async el => {
-    const { id, gate, decision } = el.dataset, comment = (state.approvals.comment || '').trim();
+    const { id, gate, decision, final } = el.dataset, comment = (state.approvals.comment || '').trim();
     if (decision === 'send-back' && !comment) { say('Write what needs to change in the review comment first.'); document.getElementById('ap-comment')?.focus(); return; }
     state.approvals = { ...state.approvals, busy: gate }; render();
     try {
       apply(await approvalsApi.act(id, gate, decision, { comment }));
       state.approvals = { ...state.approvals, busy: null, comment: '' };
-      say(decision === 'pass' ? 'Passed to the approver.' : 'Sent back for changes, with your comment.');
+      say(decision === 'pass' ? (final ? 'Approved. The next phase is open.' : 'Passed to the approver.') : 'Sent back for changes, with your comment.');
     } catch (e) { state.approvals = { ...state.approvals, busy: null }; say(e.message); }
     render();
   },
