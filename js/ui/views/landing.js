@@ -12,7 +12,7 @@ const FEATURES = [
   ['Review and approval gates', 'Senior review, team-lead approval and escalation, with a full activity log.']
 ];
 // The headline arrives word by word; the last two words are accented and underlined.
-const HEADLINE = [['Turn'], ['platform'], ['change'], ['into'], ['user', 1], ['adoption.', 1]];
+const HEADLINE = [['Turn'], ['platform'], ['change'], ['into'], ['user adoption.', 1]];
 const orbitDelay = () => -(Date.now() % 600000) / 1000;
 
 // "Sign in" only when sign-in is on and nobody is signed in; otherwise the button opens the Dashboard.
