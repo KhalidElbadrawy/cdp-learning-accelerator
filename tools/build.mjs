@@ -38,6 +38,7 @@ let js = `"use strict";\nconst __m = {};\n` + order.map(rel => {
   return `// ---- ${rel} ----\n__m[${JSON.stringify(rel)}] = (function () {\n${code}\nreturn { ${exportsList.join(', ')} };\n})();\n`;
 }).join('\n');
 js = js.replace(/"assets\/learning-mark\.svg"|src="assets\/learning-mark\.svg"/g, m => m.replace('assets/learning-mark.svg', dataUri('assets/learning-mark.svg', 'image/svg+xml')));
+js = js.replace(/assets\/rafeeq\.webp/g, () => dataUri('assets/rafeeq.webp', 'image/webp'));
 js = js.replace(/<\/script/gi, '<\\/script');
 const stamp = 'Build ' + new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }) + ' UTC';
 js = js.replace(/__BUILD_STAMP__/g, stamp);

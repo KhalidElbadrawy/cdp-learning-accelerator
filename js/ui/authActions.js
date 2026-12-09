@@ -3,6 +3,7 @@ import { state, render, go, say } from './store.js';
 import { signIn, signOut, changePassword, admin } from '../services/session.js';
 import { PERM_LABELS } from './views/admin.js';
 import { loadApprovalSettings } from './approvalActions.js';
+import { toggleShowPassword } from './loginMascot.js';
 
 let onSignedIn = () => {};
 export function setSignedInHandler(fn) { onSignedIn = fn; }
@@ -42,9 +43,12 @@ export const submits = {
     setAuth({ busy: true, error: null, username });
     try {
       const me = await signIn(username, password);
+      // A short welcome from the mascot before the tool opens (skipped when motion is reduced).
+      const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!calm) { setAuth({ busy: false, error: null, welcome: me.user.displayName || true }); await new Promise(r => setTimeout(r, 1300)); }
       state.auth = { mode: 'signed-in', user: me.user, rafeeqUsedToday: me.rafeeqUsedToday };
       onSignedIn(me.user);
-    } catch (e) { setAuth({ busy: false, error: e.message }); document.getElementById('login-pass')?.focus(); }
+    } catch (e) { setAuth({ busy: false, error: e.message, errorAt: Date.now() }); document.getElementById('login-pass')?.focus(); }
   },
   'change-password': async f => {
     const current = f.elements.current.value, next = f.elements.next.value, again = f.elements.again.value;
@@ -79,6 +83,7 @@ export const submits = {
 };
 
 export const authClicks = {
+  'login-show': el => toggleShowPassword(el),
   'sign-out': async () => {
     try { await signOut(); } catch (e) { /* signed out locally anyway */ }
     window.location.reload();

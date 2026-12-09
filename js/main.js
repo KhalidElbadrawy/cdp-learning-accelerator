@@ -17,6 +17,7 @@ import { askPanel, fabMarkup } from './ui/views/rafiq.js';
 import { rafiqAvailable } from './services/rafiq.js';
 import { checkSession } from './services/session.js';
 import { loginView, passwordView } from './ui/views/auth.js';
+import { mountMascot } from './ui/loginMascot.js';
 import { adminView } from './ui/views/admin.js';
 import { submits, authClicks, authChanges, setSignedInHandler, loadAdmin } from './ui/authActions.js';
 import { gatePanel, approvalsQueueView, gateState, gateName } from './ui/views/approvals.js';
@@ -81,7 +82,7 @@ function view(s) {
 
 function paint(s) {
   syncCatalog();
-  if (s.auth.mode === 'signed-out') { root.innerHTML = loginView(s) + (s.toast ? `<div class="toast" role="status">${esc(s.toast)}</div>` : ''); focusFirst('#login-user'); return; }
+  if (s.auth.mode === 'signed-out') { root.innerHTML = loginView(s) + (s.toast ? `<div class="toast" role="status">${esc(s.toast)}</div>` : ''); focusFirst('#login-user'); mountMascot(); return; }
   if (s.auth.mode === 'signed-in' && s.auth.user.mustChange) { root.innerHTML = passwordView(s, { required: true }); focusFirst('#pw-current'); return; }
   if (!s.ready) { root.innerHTML = `<div class="empty" style="min-height:60vh;justify-content:center"><span class="spinner"></span><span class="small">Loading your initiatives…</span></div>`; return; }
   // Keep focus and caret position across re-renders.
