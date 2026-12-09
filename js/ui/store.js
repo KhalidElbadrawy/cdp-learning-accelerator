@@ -13,6 +13,8 @@ export const state = {
   browserOnly: [], deleted: null,
   // Sign-in (only when the server has it): mode 'none' | 'checking' | 'signed-out' | 'signed-in'.
   auth: { mode: 'checking' }, admin: {},
+  // The landing page shows first on every visit; once someone enters, reloads in the same tab skip it.
+  landing: !seenLanding(),
   // Feature switches reported by the server (features.json).
   features: {},
   // Framework content (content editor on): the latest published version; the editor's working state.
@@ -22,6 +24,9 @@ export const state = {
   // Rafeeq (AI assistant): on only when Claude is reachable here; results and chat are never saved.
   rafiq: { on: false, results: {}, chat: [], open: false, busy: false, draft: '', partial: '', chatError: null }
 };
+
+function seenLanding() { try { return sessionStorage.getItem('cdp-entered') === '1'; } catch (e) { return false; } }
+export function leaveLanding() { state.landing = false; try { sessionStorage.setItem('cdp-entered', '1'); } catch (e) { /* private window */ } }
 
 export function subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 export function render() { listeners.forEach(fn => fn(state)); }

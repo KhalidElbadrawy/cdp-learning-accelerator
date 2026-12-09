@@ -598,6 +598,67 @@ table.data td .field { min-width: 120px; }
 .login-btn::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.28) 50%, transparent 65%); translate: -120% 0; animation: btn-sheen 4.5s ease-in-out infinite; }
 .login-btn:disabled { opacity: .75; }
 
+/* ---------- Landing page ---------- */
+.landing { min-height: 100vh; background: var(--ink); }
+.landing-wrap { width: min(1180px, 100% - 64px); margin: 0 auto; }
+.landing-hero { position: relative; isolation: isolate; overflow: hidden;
+  background: radial-gradient(40% 52% at 75% 54%, rgba(0,149,255,.34), transparent 72%), radial-gradient(40% 40% at 96% 100%, rgba(233,67,233,.22), transparent 72%),
+    radial-gradient(45% 40% at 0% 0%, rgba(108,99,255,.26), transparent 72%), linear-gradient(160deg, #07122A, #0B0D12 72%); }
+.landing-hero > .landing-wrap { min-height: 100vh; display: flex; flex-direction: column; }
+.landing-nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px 0; animation: login-rise .6s cubic-bezier(.2, .7, .2, 1) both; }
+.landing-nav .auth-brand { white-space: nowrap; }
+.landing .eyebrow { font-size: 12px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--blue-soft); }
+.landing-links { display: flex; gap: 28px; }
+.landing-links button { border: 0; background: none; padding: 6px 2px; font: inherit; font-size: 13.5px; color: var(--muted); }
+.landing-links button:hover { color: #fff; }
+.landing .btn { border-radius: 999px; }
+.landing-pill, .landing-main { position: relative; overflow: hidden; background: linear-gradient(90deg, #0095FF, #6C63FF 62%, #C24BE0 120%); background-size: 170% 100%; box-shadow: 0 14px 34px -14px rgba(0,149,255,.85);
+  transition: background-position .5s, transform .15s, box-shadow .3s; }
+.landing-pill:hover, .landing-main:hover { background-position: 100% 0; transform: translateY(-1px); box-shadow: 0 18px 40px -14px rgba(108,99,255,.9); }
+.landing-pill { padding: 9px 18px; font-size: 13px; }
+.landing-main { padding: 14px 26px; font-size: 15px; }
+.landing-main::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.28) 50%, transparent 65%); translate: -120% 0; animation: btn-sheen 4.5s ease-in-out infinite; }
+.landing-ghost { padding: 14px 24px; font-size: 15px; background: none; border: 1px solid rgba(255,255,255,.22); color: #fff; box-shadow: none; }
+.landing-ghost:hover { background: rgba(255,255,255,.07); }
+.landing-grid { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 56px; padding: 12px 0 70px; }
+.landing-copy > * { animation: login-rise .8s cubic-bezier(.2, .7, .2, 1) both; }
+.landing-copy > h1 { animation-delay: .08s; } .landing-copy > p { animation-delay: .16s; } .landing-copy > .landing-cta { animation-delay: .24s; }
+.landing-copy h1 { margin: 16px 0 0; font-size: clamp(40px, 5vw, 66px); font-weight: 300; letter-spacing: -.025em; line-height: 1.06; }
+.landing-copy h1 span, .landing-final h2 span { background: linear-gradient(90deg, #66BEFF, #9B8CFF 55%, #F08CF0); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.landing-copy p { margin: 22px 0 30px; max-width: 500px; font-size: 18px; line-height: 1.55; color: var(--muted); }
+.landing-cta { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.landing-bot { display: grid; place-items: center; animation: landing-arrive 1.1s cubic-bezier(.2, .8, .2, 1) both; }
+.landing-bot .mascot-wrap { width: min(100%, 620px); }
+.landing-bot .mascot { width: 86%; }
+.mascot.greet .eye { animation: none; }
+.mascot.greet .eye-open { opacity: 0; }
+.mascot.greet .eye-happy { opacity: 1; }
+.mascot.greet .mascot-tilt { animation: mascot-hop .7s cubic-bezier(.3, 1.6, .5, 1); }
+.mascot.greet .spark { animation: spark-pop 1.1s ease-out both; }
+.mascot.greet .spark.k2 { animation-delay: .12s; } .mascot.greet .spark.k3 { animation-delay: .22s; } .mascot.greet .spark.k4 { animation-delay: .3s; }
+.landing-features { padding: 90px 0; }
+.landing-features h2, .landing-final h2 { margin: 12px 0 0; font-weight: 300; letter-spacing: -.02em; line-height: 1.12; font-size: clamp(28px, 3.4vw, 42px); max-width: 640px; }
+.landing-sub { max-width: 560px; margin: 14px 0 36px; color: var(--muted); }
+.landing-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.landing-card { padding: 26px; border-radius: 20px; border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.04); transition: border-color .25s, transform .25s, background .25s; }
+.landing-card:hover { border-color: rgba(102,190,255,.4); background: rgba(0,149,255,.07); transform: translateY(-3px); }
+.landing-card h3 { margin: 0 0 8px; font-size: 17px; font-weight: 500; }
+.landing-card p { margin: 0; font-size: 14px; color: var(--muted); }
+.landing-final { padding: 100px 0 110px; text-align: center; background: radial-gradient(50% 80% at 50% 100%, rgba(108,99,255,.3), transparent 70%); }
+.landing-final h2 { margin: 0 auto 26px; font-size: clamp(30px, 4vw, 48px); }
+@keyframes landing-arrive { from { opacity: 0; transform: translateY(40px) scale(.92); } }
+@media (max-width: 900px) {
+  .landing-wrap { width: calc(100% - 32px); }
+  .landing-links { display: none; }
+  .landing-nav .auth-brand { font-size: 17px; gap: 6px; } .landing-nav .auth-brand svg { width: 17px; height: 17px; }
+  .landing-pill { padding: 8px 14px; }
+  .landing-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 8px 0 48px; }
+  .landing-bot { order: -1; } .landing-bot .mascot-wrap { width: min(78%, 360px); }
+  .landing-copy p { font-size: 16px; }
+  .landing-cards { grid-template-columns: minmax(0, 1fr); }
+  .landing-features { padding: 60px 0; } .landing-final { padding: 70px 0; }
+}
+
 @keyframes mascot-float { 0%, 100% { transform: translateY(1.5%); } 50% { transform: translateY(-3%); } }
 @keyframes shadow-float { 0%, 100% { transform: scale(1); opacity: .9; } 50% { transform: scale(.8); opacity: .55; } }
 @keyframes mascot-shake { 20% { transform: translateX(-10px) rotate(-3deg); } 40% { transform: translateX(9px) rotate(3deg); } 60% { transform: translateX(-6px) rotate(-2deg); } 80% { transform: translateX(4px); } }
@@ -2899,6 +2960,8 @@ const state = {
   browserOnly: [], deleted: null,
   // Sign-in (only when the server has it): mode 'none' | 'checking' | 'signed-out' | 'signed-in'.
   auth: { mode: 'checking' }, admin: {},
+  // The landing page shows first on every visit; once someone enters, reloads in the same tab skip it.
+  landing: !seenLanding(),
   // Feature switches reported by the server (features.json).
   features: {},
   // Framework content (content editor on): the latest published version; the editor's working state.
@@ -2908,6 +2971,9 @@ const state = {
   // Rafeeq (AI assistant): on only when Claude is reachable here; results and chat are never saved.
   rafiq: { on: false, results: {}, chat: [], open: false, busy: false, draft: '', partial: '', chatError: null }
 };
+
+function seenLanding() { try { return sessionStorage.getItem('cdp-entered') === '1'; } catch (e) { return false; } }
+function leaveLanding() { state.landing = false; try { sessionStorage.setItem('cdp-entered', '1'); } catch (e) { /* private window */ } }
 
 function subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 function render() { listeners.forEach(fn => fn(state)); }
@@ -3064,7 +3130,7 @@ async function boot(repo) {
 
 const _normalize = normalizeInitiative;
 
-return { state, subscribe, render, active, say, setUi, go, back, allowed, isVendorInit, reviewerFinal, isVendorUser, pendingGate, update, updateById, saveNow, startDraft, removeInitiative, boot, _normalize };
+return { state, leaveLanding, subscribe, render, active, say, setUi, go, back, allowed, isVendorInit, reviewerFinal, isVendorUser, pendingGate, update, updateById, saveNow, startDraft, removeInitiative, boot, _normalize };
 })();
 
 // ---- js/rules/durations.js ----
@@ -5457,7 +5523,7 @@ function userMenu(s) {
   </div>`;
 }
 
-return { loginView, passwordView, userMenu };
+return { brand, mascot, loginView, passwordView, userMenu };
 })();
 
 // ---- js/ui/views/shell.js ----
@@ -6800,7 +6866,85 @@ function toggleShowPassword(btn) {
   syncMascot();
 }
 
-return { syncMascot, mountMascot, toggleShowPassword };
+// On the landing page Rafeeq also greets: once on arrival, every few seconds after, and whenever a
+// main button is hovered or focused.
+let greetTimer = null, greetOff = null;
+function greet() {
+  const el = document.getElementById('mascot');
+  if (!el || !el.closest('.landing')) return;
+  el.classList.remove('greet'); void el.offsetWidth; el.classList.add('greet');
+  clearTimeout(greetOff);
+  greetOff = setTimeout(() => { const m = document.getElementById('mascot'); if (m) m.classList.remove('greet'); }, 1500);
+}
+function mountLanding() {
+  mountMascot();
+  if (greetTimer) return;
+  setTimeout(greet, 1500);
+  greetTimer = setInterval(() => { if (!document.hidden) greet(); }, 9000);
+  const onCta = e => { if (e.target.closest && e.target.closest('.landing-main')) greet(); };
+  document.addEventListener('pointerover', onCta, { passive: true });
+  document.addEventListener('focusin', onCta);
+}
+
+return { syncMascot, mountMascot, toggleShowPassword, greet, mountLanding };
+})();
+
+// ---- js/ui/views/landing.js ----
+__m["js/ui/views/landing.js"] = (function () {
+// The landing page: the first thing every visitor sees. Its buttons lead into the tool, or to the
+// sign-in page when sign-in is switched on.
+const { esc, icon } = __m["js/ui/dom.js"];
+const { brand, mascot } = __m["js/ui/views/auth.js"];
+const FEATURES = [
+  ['Personas and proficiency', 'Pick the people an initiative touches and set the level each one needs, domain by domain.'],
+  ['Learning and assessment modes', 'The framework proposes the right modes for every level. Anything outside it is flagged as a deviation.'],
+  ['Learning paths from your activities', 'Upload the platform\u2019s activity list and get a week-by-week path for each persona.'],
+  ['A Design Document for the vendor', 'Everything lands in one hand-off document, ready to download and send.'],
+  ['Rafeeq, your AI companion', 'Polishes wording and suggests improvements on every screen.'],
+  ['Review and approval gates', 'Senior review, team-lead approval and escalation, with a full activity log.']
+];
+const orbitDelay = () => -(Date.now() % 600000) / 1000;
+
+// "Sign in" only when sign-in is on and nobody is signed in; otherwise the button opens the tool.
+const landingEnterLabel = s => (s.auth && s.auth.mode === 'signed-out' ? 'Sign in' : 'Open the tool');
+
+function landingView(s) {
+  return `<div class="landing">
+    <section class="landing-hero" style="--t:${orbitDelay()}s">
+      <div class="stars st1"></div><div class="stars st2"></div>
+      <div class="landing-wrap">
+        <header class="landing-nav">${brand}
+          <nav class="landing-links"><button type="button" data-act="landing-more">Features</button></nav>
+          <button class="btn landing-pill" type="button" data-act="landing-enter"><span id="landing-enter-label">${esc(landingEnterLabel(s))}</span> ${icon('arrow', 14)}</button>
+        </header>
+        <div class="landing-grid">
+          <div class="landing-copy">
+            <span class="eyebrow">Common Digital Platforms · Learning Framework</span>
+            <h1>Turn platform change into <span>user adoption.</span></h1>
+            <p>One guided flow from business need to a vendor-ready Design Document, with Rafeeq, your AI companion, at every step.</p>
+            <div class="landing-cta">
+              <button class="btn landing-main" type="button" data-act="landing-start">Start a new initiative ${icon('arrow', 15)}</button>
+              <button class="btn landing-ghost" type="button" data-act="landing-more">See what it does</button>
+            </div>
+          </div>
+          <div class="landing-bot">${mascot()}</div>
+        </div>
+      </div>
+    </section>
+    <section class="landing-features" id="landing-features"><div class="landing-wrap">
+      <span class="eyebrow">What you get</span>
+      <h2>Everything a learning design needs, in one flow</h2>
+      <p class="landing-sub">Built on the CDP Learning Framework, so every initiative is designed the same way and nothing is left blank.</p>
+      <div class="landing-cards">${FEATURES.map(([t, d]) => `<div class="landing-card"><h3>${esc(t)}</h3><p>${esc(d)}</p></div>`).join('')}</div>
+    </div></section>
+    <section class="landing-final"><div class="landing-wrap">
+      <h2>Ready when your next platform is.</h2>
+      <button class="btn landing-main" type="button" data-act="landing-start">Start a new initiative ${icon('arrow', 15)}</button>
+    </div></section>
+  </div>`;
+}
+
+return { landingEnterLabel, landingView };
 })();
 
 // ---- js/ui/views/admin.js ----
@@ -7563,7 +7707,7 @@ return { loadFramework, frameworkInputs, frameworkChanges, frameworkClicks, fram
 // ---- js/main.js ----
 __m["js/main.js"] = (function () {
 // Entry point: picks the screen view, renders it, and routes DOM events to the actions.
-const { state, subscribe, active, render, allowed, say } = __m["js/ui/store.js"];
+const { state, subscribe, active, render, allowed, say, leaveLanding } = __m["js/ui/store.js"];
 const { boot } = __m["js/ui/store.js"];
 const { clicks, changes, inputs, handleUpload } = __m["js/ui/actions.js"];
 const { createRepository } = __m["js/services/storage.js"];
@@ -7581,7 +7725,8 @@ const { askPanel, fabMarkup } = __m["js/ui/views/rafiq.js"];
 const { rafiqAvailable } = __m["js/services/rafiq.js"];
 const { checkSession } = __m["js/services/session.js"];
 const { loginView, passwordView } = __m["js/ui/views/auth.js"];
-const { mountMascot } = __m["js/ui/loginMascot.js"];
+const { mountMascot, mountLanding } = __m["js/ui/loginMascot.js"];
+const { landingView, landingEnterLabel } = __m["js/ui/views/landing.js"];
 const { adminView } = __m["js/ui/views/admin.js"];
 const { submits, authClicks, authChanges, setSignedInHandler, loadAdmin } = __m["js/ui/authActions.js"];
 const { gatePanel, approvalsQueueView, gateState, gateName } = __m["js/ui/views/approvals.js"];
@@ -7624,6 +7769,17 @@ Object.assign(clicks, approvalClicks);
 Object.assign(inputs, approvalInputs);
 Object.assign(submits, approvalSubmits);
 Object.assign(clicks, authClicks);
+// Landing page: into the tool, or to the sign-in page when sign-in is on.
+const enterTool = () => { leaveLanding(); render(); window.scrollTo?.(0, 0); };
+Object.assign(clicks, {
+  'landing-enter': enterTool,
+  'landing-start': () => {
+    enterTool();
+    const open = state.auth.mode === 'none' || (state.auth.mode === 'signed-in' && !state.auth.user.mustChange);
+    if (open && state.ready && allowed('create')) clicks['start-new']();
+  },
+  'landing-more': () => document.getElementById('landing-features')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+});
 Object.assign(changes, authChanges);
 const FLOW_SCREENS = ['needs', 'personas', 'proficiency', 'capability', 'learning', 'assess', 'evidence', 'upload', 'classify', 'map', 'paths', 'pathedit', 'handoff'];
 
@@ -7645,6 +7801,12 @@ function view(s) {
 
 function paint(s) {
   syncCatalog();
+  if (s.landing) {
+    // Drawn once: later redraws (session check, toasts) only refresh the button label, so the animations keep running.
+    const label = root.querySelector('#landing-enter-label');
+    if (label) { label.textContent = landingEnterLabel(s); return; }
+    root.innerHTML = landingView(s); mountLanding(); return;
+  }
   if (s.auth.mode === 'signed-out') { root.innerHTML = loginView(s) + (s.toast ? `<div class="toast" role="status">${esc(s.toast)}</div>` : ''); focusFirst('#login-user'); mountMascot(); return; }
   if (s.auth.mode === 'signed-in' && s.auth.user.mustChange) { root.innerHTML = passwordView(s, { required: true }); focusFirst('#pw-current'); return; }
   if (!s.ready) { root.innerHTML = `<div class="empty" style="min-height:60vh;justify-content:center"><span class="spinner"></span><span class="small">Loading your initiatives…</span></div>`; return; }

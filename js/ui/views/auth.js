@@ -2,13 +2,13 @@
 // sign-in switched on (a database is connected).
 import { esc, icon, when } from '../dom.js';
 
-const brand = `<div class="auth-brand"><b>CDP</b> Learning Accelerator<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#66BEFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17.5 8.5 11l4 3.2L21 4.5"></path><path d="M15.5 4.5H21v5.5"></path></svg></div>`;
+export const brand = `<div class="auth-brand"><b>CDP</b> Learning Accelerator<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#66BEFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17.5 8.5 11l4 3.2L21 4.5"></path><path d="M15.5 4.5H21v5.5"></path></svg></div>`;
 
 // The mascot (Rafeeq): generated artwork with a blank visor; the eyes are drawn here and driven by
 // js/ui/loginMascot.js (they follow typing, close for a hidden password, look away from a shown one).
 const eye = x => `<g transform="translate(${x} 178)"><g class="eye"><rect class="eye-open" x="-17" y="-27" width="34" height="54" rx="17"></rect><path class="eye-happy" d="M-24 10 Q0 -22 24 10"></path></g></g>`;
 const orbitDelay = () => -(Date.now() % 600000) / 1000;   // keeps the motion continuous across redraws
-function mascot() {
+export function mascot() {
   const d = orbitDelay();
   return `<div class="mascot-wrap" aria-hidden="true" style="--t:${d}s">
     <svg class="orbits" viewBox="0 0 600 600" fill="none">

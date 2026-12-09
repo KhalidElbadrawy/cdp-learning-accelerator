@@ -589,6 +589,67 @@ table.data td .field { min-width: 120px; }
 .login-btn::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.28) 50%, transparent 65%); translate: -120% 0; animation: btn-sheen 4.5s ease-in-out infinite; }
 .login-btn:disabled { opacity: .75; }
 
+/* ---------- Landing page ---------- */
+.landing { min-height: 100vh; background: var(--ink); }
+.landing-wrap { width: min(1180px, 100% - 64px); margin: 0 auto; }
+.landing-hero { position: relative; isolation: isolate; overflow: hidden;
+  background: radial-gradient(40% 52% at 75% 54%, rgba(0,149,255,.34), transparent 72%), radial-gradient(40% 40% at 96% 100%, rgba(233,67,233,.22), transparent 72%),
+    radial-gradient(45% 40% at 0% 0%, rgba(108,99,255,.26), transparent 72%), linear-gradient(160deg, #07122A, #0B0D12 72%); }
+.landing-hero > .landing-wrap { min-height: 100vh; display: flex; flex-direction: column; }
+.landing-nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px 0; animation: login-rise .6s cubic-bezier(.2, .7, .2, 1) both; }
+.landing-nav .auth-brand { white-space: nowrap; }
+.landing .eyebrow { font-size: 12px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--blue-soft); }
+.landing-links { display: flex; gap: 28px; }
+.landing-links button { border: 0; background: none; padding: 6px 2px; font: inherit; font-size: 13.5px; color: var(--muted); }
+.landing-links button:hover { color: #fff; }
+.landing .btn { border-radius: 999px; }
+.landing-pill, .landing-main { position: relative; overflow: hidden; background: linear-gradient(90deg, #0095FF, #6C63FF 62%, #C24BE0 120%); background-size: 170% 100%; box-shadow: 0 14px 34px -14px rgba(0,149,255,.85);
+  transition: background-position .5s, transform .15s, box-shadow .3s; }
+.landing-pill:hover, .landing-main:hover { background-position: 100% 0; transform: translateY(-1px); box-shadow: 0 18px 40px -14px rgba(108,99,255,.9); }
+.landing-pill { padding: 9px 18px; font-size: 13px; }
+.landing-main { padding: 14px 26px; font-size: 15px; }
+.landing-main::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.28) 50%, transparent 65%); translate: -120% 0; animation: btn-sheen 4.5s ease-in-out infinite; }
+.landing-ghost { padding: 14px 24px; font-size: 15px; background: none; border: 1px solid rgba(255,255,255,.22); color: #fff; box-shadow: none; }
+.landing-ghost:hover { background: rgba(255,255,255,.07); }
+.landing-grid { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 56px; padding: 12px 0 70px; }
+.landing-copy > * { animation: login-rise .8s cubic-bezier(.2, .7, .2, 1) both; }
+.landing-copy > h1 { animation-delay: .08s; } .landing-copy > p { animation-delay: .16s; } .landing-copy > .landing-cta { animation-delay: .24s; }
+.landing-copy h1 { margin: 16px 0 0; font-size: clamp(40px, 5vw, 66px); font-weight: 300; letter-spacing: -.025em; line-height: 1.06; }
+.landing-copy h1 span, .landing-final h2 span { background: linear-gradient(90deg, #66BEFF, #9B8CFF 55%, #F08CF0); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.landing-copy p { margin: 22px 0 30px; max-width: 500px; font-size: 18px; line-height: 1.55; color: var(--muted); }
+.landing-cta { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.landing-bot { display: grid; place-items: center; animation: landing-arrive 1.1s cubic-bezier(.2, .8, .2, 1) both; }
+.landing-bot .mascot-wrap { width: min(100%, 620px); }
+.landing-bot .mascot { width: 86%; }
+.mascot.greet .eye { animation: none; }
+.mascot.greet .eye-open { opacity: 0; }
+.mascot.greet .eye-happy { opacity: 1; }
+.mascot.greet .mascot-tilt { animation: mascot-hop .7s cubic-bezier(.3, 1.6, .5, 1); }
+.mascot.greet .spark { animation: spark-pop 1.1s ease-out both; }
+.mascot.greet .spark.k2 { animation-delay: .12s; } .mascot.greet .spark.k3 { animation-delay: .22s; } .mascot.greet .spark.k4 { animation-delay: .3s; }
+.landing-features { padding: 90px 0; }
+.landing-features h2, .landing-final h2 { margin: 12px 0 0; font-weight: 300; letter-spacing: -.02em; line-height: 1.12; font-size: clamp(28px, 3.4vw, 42px); max-width: 640px; }
+.landing-sub { max-width: 560px; margin: 14px 0 36px; color: var(--muted); }
+.landing-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.landing-card { padding: 26px; border-radius: 20px; border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.04); transition: border-color .25s, transform .25s, background .25s; }
+.landing-card:hover { border-color: rgba(102,190,255,.4); background: rgba(0,149,255,.07); transform: translateY(-3px); }
+.landing-card h3 { margin: 0 0 8px; font-size: 17px; font-weight: 500; }
+.landing-card p { margin: 0; font-size: 14px; color: var(--muted); }
+.landing-final { padding: 100px 0 110px; text-align: center; background: radial-gradient(50% 80% at 50% 100%, rgba(108,99,255,.3), transparent 70%); }
+.landing-final h2 { margin: 0 auto 26px; font-size: clamp(30px, 4vw, 48px); }
+@keyframes landing-arrive { from { opacity: 0; transform: translateY(40px) scale(.92); } }
+@media (max-width: 900px) {
+  .landing-wrap { width: calc(100% - 32px); }
+  .landing-links { display: none; }
+  .landing-nav .auth-brand { font-size: 17px; gap: 6px; } .landing-nav .auth-brand svg { width: 17px; height: 17px; }
+  .landing-pill { padding: 8px 14px; }
+  .landing-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 8px 0 48px; }
+  .landing-bot { order: -1; } .landing-bot .mascot-wrap { width: min(78%, 360px); }
+  .landing-copy p { font-size: 16px; }
+  .landing-cards { grid-template-columns: minmax(0, 1fr); }
+  .landing-features { padding: 60px 0; } .landing-final { padding: 70px 0; }
+}
+
 @keyframes mascot-float { 0%, 100% { transform: translateY(1.5%); } 50% { transform: translateY(-3%); } }
 @keyframes shadow-float { 0%, 100% { transform: scale(1); opacity: .9; } 50% { transform: scale(.8); opacity: .55; } }
 @keyframes mascot-shake { 20% { transform: translateX(-10px) rotate(-3deg); } 40% { transform: translateX(9px) rotate(3deg); } 60% { transform: translateX(-6px) rotate(-2deg); } 80% { transform: translateX(4px); } }

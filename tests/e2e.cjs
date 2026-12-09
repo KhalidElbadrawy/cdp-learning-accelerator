@@ -70,6 +70,7 @@ const FAKE = () => {
 
   try {
     await page.goto('http://app.test/index.html');
+    await step('landing page opens the tool', async () => { await page.waitForSelector('.landing #mascot'); await shot('00-landing'); await click('[data-act="landing-enter"]'); });
     await page.waitForSelector('.hero');
     await shot('01-home-empty');
     await step('start new initiative', async () => { await click('button:has-text("Start a new initiative")'); await page.waitForSelector('#need-name'); });

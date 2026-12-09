@@ -1,5 +1,5 @@
 // Entry point: picks the screen view, renders it, and routes DOM events to the actions.
-import { state, subscribe, active, render, allowed, say } from './ui/store.js';
+import { state, subscribe, active, render, allowed, say, leaveLanding } from './ui/store.js';
 import { boot } from './ui/store.js';
 import { clicks, changes, inputs, handleUpload } from './ui/actions.js';
 import { createRepository } from './services/storage.js';
@@ -17,7 +17,8 @@ import { askPanel, fabMarkup } from './ui/views/rafiq.js';
 import { rafiqAvailable } from './services/rafiq.js';
 import { checkSession } from './services/session.js';
 import { loginView, passwordView } from './ui/views/auth.js';
-import { mountMascot } from './ui/loginMascot.js';
+import { mountMascot, mountLanding } from './ui/loginMascot.js';
+import { landingView, landingEnterLabel } from './ui/views/landing.js';
 import { adminView } from './ui/views/admin.js';
 import { submits, authClicks, authChanges, setSignedInHandler, loadAdmin } from './ui/authActions.js';
 import { gatePanel, approvalsQueueView, gateState, gateName } from './ui/views/approvals.js';
@@ -61,6 +62,17 @@ Object.assign(clicks, approvalClicks);
 Object.assign(inputs, approvalInputs);
 Object.assign(submits, approvalSubmits);
 Object.assign(clicks, authClicks);
+// Landing page: into the tool, or to the sign-in page when sign-in is on.
+const enterTool = () => { leaveLanding(); render(); window.scrollTo?.(0, 0); };
+Object.assign(clicks, {
+  'landing-enter': enterTool,
+  'landing-start': () => {
+    enterTool();
+    const open = state.auth.mode === 'none' || (state.auth.mode === 'signed-in' && !state.auth.user.mustChange);
+    if (open && state.ready && allowed('create')) clicks['start-new']();
+  },
+  'landing-more': () => document.getElementById('landing-features')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+});
 Object.assign(changes, authChanges);
 const FLOW_SCREENS = ['needs', 'personas', 'proficiency', 'capability', 'learning', 'assess', 'evidence', 'upload', 'classify', 'map', 'paths', 'pathedit', 'handoff'];
 
@@ -82,6 +94,12 @@ function view(s) {
 
 function paint(s) {
   syncCatalog();
+  if (s.landing) {
+    // Drawn once: later redraws (session check, toasts) only refresh the button label, so the animations keep running.
+    const label = root.querySelector('#landing-enter-label');
+    if (label) { label.textContent = landingEnterLabel(s); return; }
+    root.innerHTML = landingView(s); mountLanding(); return;
+  }
   if (s.auth.mode === 'signed-out') { root.innerHTML = loginView(s) + (s.toast ? `<div class="toast" role="status">${esc(s.toast)}</div>` : ''); focusFirst('#login-user'); mountMascot(); return; }
   if (s.auth.mode === 'signed-in' && s.auth.user.mustChange) { root.innerHTML = passwordView(s, { required: true }); focusFirst('#pw-current'); return; }
   if (!s.ready) { root.innerHTML = `<div class="empty" style="min-height:60vh;justify-content:center"><span class="spinner"></span><span class="small">Loading your initiatives…</span></div>`; return; }

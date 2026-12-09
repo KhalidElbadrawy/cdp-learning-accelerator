@@ -82,3 +82,23 @@ export function toggleShowPassword(btn) {
   pass.focus();
   syncMascot();
 }
+
+// On the landing page Rafeeq also greets: once on arrival, every few seconds after, and whenever a
+// main button is hovered or focused.
+let greetTimer = null, greetOff = null;
+export function greet() {
+  const el = document.getElementById('mascot');
+  if (!el || !el.closest('.landing')) return;
+  el.classList.remove('greet'); void el.offsetWidth; el.classList.add('greet');
+  clearTimeout(greetOff);
+  greetOff = setTimeout(() => { const m = document.getElementById('mascot'); if (m) m.classList.remove('greet'); }, 1500);
+}
+export function mountLanding() {
+  mountMascot();
+  if (greetTimer) return;
+  setTimeout(greet, 1500);
+  greetTimer = setInterval(() => { if (!document.hidden) greet(); }, 9000);
+  const onCta = e => { if (e.target.closest && e.target.closest('.landing-main')) greet(); };
+  document.addEventListener('pointerover', onCta, { passive: true });
+  document.addEventListener('focusin', onCta);
+}
