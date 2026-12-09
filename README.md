@@ -103,7 +103,7 @@ With a database connected, everyone signs in (`server/auth.mjs`). First start cr
 uses the whole tool (the same per-account limits as a team member) but only ever sees the initiatives
 they created, under Ongoing and Completed. Each vendor needs a senior reviewer, chosen in the account
 form. Vendor initiatives go through every gate, and every gate goes to the senior reviewer first:
-- **Define** and **Learning and assessment**: the senior reviewer's OK approves the gate and opens the
+- **Define** and **Learning and assessment**: the senior reviewer approves the gate, which opens the
   next phase (or they send it back with a comment).
 - **Design Document** (the hand-off gate): on the hand-off screen the vendor sees or creates the Design
   Document (no "send to vendor" step) and submits it. The senior reviewer reviews it, then the team lead

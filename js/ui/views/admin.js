@@ -64,7 +64,7 @@ function accountForm(s, u) {
         ${when(!u.hasPassword, '<span class="tiny">Becomes active when you issue a temporary password.</span>')}</div>`}
     </div>
     ${role === 'admin' ? '<p class="small">Admins can use everything, including this panel.</p>' : `
-    ${when(role === 'vendor', '<p class="small">Vendors use the whole tool but only ever see the initiatives they created, in Ongoing and Completed. Every gate goes to their senior reviewer: the reviewer’s OK approves Define and Learning and assessment, and the Design Document then also goes to the team lead for final approval. Vendors cannot review or approve.</p>')}
+    ${when(role === 'vendor', '<p class="small">Vendors use the whole tool but only ever see the initiatives they created, in Ongoing and Completed. Every gate goes to their senior reviewer: the reviewer approves Define and Learning and assessment, and the Design Document then also goes to the team lead for final approval. Vendors cannot review or approve.</p>')}
     <fieldset class="perm-set"><legend class="label">What this person can do</legend>
       ${each(PERM_LABELS, ([k, l]) => `<label class="perm-check"><input class="check" type="checkbox" name="perm-${k}" ${perms[k] ? 'checked' : ''}> ${l}</label>`)}
     </fieldset>
@@ -77,7 +77,7 @@ function accountForm(s, u) {
       <div class="field"><label for="af-rev">${role === 'vendor' ? 'Senior reviewer <span class="tiny">(required)</span>' : 'Reviewer'}</label><select class="select" id="af-rev" name="reviewerId">
         <option value="">${role === 'vendor' ? 'Choose the senior team member' : 'No reviewer (submits straight to the approver)'}</option>
         ${each((s.admin.users || []).filter(x => x.status !== 'disabled' && x.role !== 'vendor' && (!u || (x.id !== u.id && x.reviewerId !== u.id))), x => `<option value="${esc(x.id)}" ${v('reviewerId') === x.id ? 'selected' : ''}>${esc(x.displayName)} (${esc(x.id)})</option>`)}</select>
-        <span class="tiny">${role === 'vendor' ? 'Gives the OK on every gate of the vendor\'s work; the Design Document then goes to the team lead.' : 'For junior team members: a senior person checks their gate submissions before the approver sees them.'}</span></div>
+        <span class="tiny">${role === 'vendor' ? 'Approves the vendor\'s Define and Learning gates and reviews their Design Document before the team lead.' : 'For junior team members: a senior person checks their gate submissions before the approver sees them.'}</span></div>
     </div>`}
     <div class="row" style="gap:10px;flex-wrap:wrap">
       <button class="btn" type="submit" ${s.admin.busy ? 'disabled' : ''}>${creating ? 'Create account' : 'Save changes'}</button>

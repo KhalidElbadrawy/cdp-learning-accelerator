@@ -62,7 +62,7 @@ export function allowed(perm) {
   return !u || u.role === 'admin' || !!(u.permissions && u.permissions[perm]);
 }
 
-// Vendor initiatives: every gate goes to the senior reviewer; their OK approves every gate except the
+// Vendor initiatives: every gate goes to the senior reviewer; they approve every gate except the
 // Design Document, which the team lead approves.
 export const isVendorInit = (s, id) => (s.auth && s.auth.user && s.auth.user.role === 'vendor') || (s.approvals.vendorInitiatives || []).includes(id);
 export const reviewerFinal = (s, id, key) => isVendorInit(s, id) && !(s.approvals.leadGates || ['handoff']).includes(key);

@@ -15,7 +15,7 @@
 //
 // Vendor initiatives (created by a vendor account) go through every gate, and every gate goes to a
 // senior reviewer first (the vendor's reviewer). For Define and Learning and assessment the reviewer's
-// OK approves the gate; the Design Document (handoff) gate then goes to the team lead (admin) for final
+// approval is final; the Design Document (handoff) gate then goes to the team lead (admin) for final
 // approval. Vendors never review or approve.
 //
 // Escalation: a pending submission is overdue after OVERDUE working days (Monday to Friday) and
@@ -285,7 +285,7 @@ export async function openApprovals(pool, auth, env = process.env) {
       if (decision === 'passed') {
         const ini = await loadInitiative(initiativeId);
         if (fingerprint(gateKey, ini.data) !== r.fingerprint) throw bad('conflict', 'The initiative changed after it was submitted. Send it back so it can be resubmitted.');
-        // On a vendor initiative the senior reviewer's OK approves every gate except the Design Document.
+        // On a vendor initiative the senior reviewer approves every gate except the Design Document.
         final = ini.vendor && !LEAD_GATES.includes(gateKey);
         if (final) await pool.query(`UPDATE approval_requests SET status = 'approved', reviewed_by = $2, reviewed_at = now(), review_comment = $3, decided_by = $2, decided_at = now(), decided_as = 'reviewer', comment = $3 WHERE id = $1`, [r.id, user.id, text || null]);
         else await pool.query(`UPDATE approval_requests SET status = 'pending', reviewed_by = $2, reviewed_at = now(), review_comment = $3, queued_at = now() WHERE id = $1`, [r.id, user.id, text || null]);

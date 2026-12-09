@@ -57,14 +57,14 @@ export function gatePanel(s, init, key) {
     const review = canReviewIt(s, st), mine = me && st.submittedBy === me.id, stepIn = review && st.reviewerId !== me.id;
     body = `${head('#66BEFF', `${esc(gate.label)} gate: with the reviewer`)}
       <div class="row" style="gap:8px;flex-wrap:wrap"><span class="chip info">Review by ${esc(st.reviewerName || '')}</span>${st.overdue ? '<span class="chip warn">Review overdue</span>' : `<span class="chip soft">Review due ${esc(fmt(st.dueAt))}</span>`}</div>
-      <p class="small">Submitted by <b>${esc(st.submittedByName)}</b> on ${esc(fmt(st.submittedAt))}.${st.note ? ` Note: “${esc(st.note)}”` : ''} ${esc(st.reviewerName || 'The reviewer')} ${final ? 'gives the OK, which opens the next phase, or sends it back' : 'checks it first, then passes it to the approver or sends it back'}. The initiative is read-only meanwhile.</p>
+      <p class="small">Submitted by <b>${esc(st.submittedByName)}</b> on ${esc(fmt(st.submittedAt))}.${st.note ? ` Note: “${esc(st.note)}”` : ''} ${esc(st.reviewerName || 'The reviewer')} ${final ? 'approves it, which opens the next phase, or sends it back' : 'checks it first, then passes it to the approver or sends it back'}. The initiative is read-only meanwhile.</p>
       ${review ? `${stepIn ? `<p class="small" style="color:var(--quantum-pale)">You are stepping in for ${esc(st.reviewerName)} as admin.</p>` : ''}
         <div class="field"><label for="ap-comment">Review comment <span class="tiny">(required to send it back)</span></label>
           <textarea class="textarea" id="ap-comment" rows="2" maxlength="2000" data-inp="approval-comment" placeholder="What is good, or what needs to change">${esc(a.comment || '')}</textarea></div>
         <div class="row" style="gap:10px;flex-wrap:wrap">
-          <button class="btn small" data-act="approval-review" data-id="${esc(init.id)}" data-gate="${key}" data-decision="pass" ${final ? 'data-final="1"' : ''} ${busy ? 'disabled' : ''}>${icon('check', 14)} ${final ? 'Approve (senior OK)' : 'Pass to approver'}</button>
+          <button class="btn small" data-act="approval-review" data-id="${esc(init.id)}" data-gate="${key}" data-decision="pass" ${final ? 'data-final="1"' : ''} ${busy ? 'disabled' : ''}>${icon('check', 14)} ${final ? 'Approve' : 'Pass to approver'}</button>
           <button class="btn small ghost" data-act="approval-review" data-id="${esc(init.id)}" data-gate="${key}" data-decision="send-back" ${busy ? 'disabled' : ''}>Send back for changes</button>
-        </div><p class="tiny">${final ? 'This is a vendor initiative: your OK approves this gate. The Design Document gate later also goes to the team lead.' : 'Whoever reviews a submission cannot also approve it.'}</p>` : ''}
+        </div><p class="tiny">${final ? 'Vendor initiative: you are the approver for this gate, and approving it opens the next phase. (Only the Design Document gate also goes to the team lead.)' : 'Whoever reviews a submission cannot also approve it.'}</p>` : ''}
       ${when(mine || (me && me.role === 'admin'), `<div><button class="btn small ghost" data-act="approval-act" data-id="${esc(init.id)}" data-gate="${key}" data-action="withdraw" ${busy ? 'disabled' : ''}>Withdraw submission</button></div>`)}`;
   } else if (st.status === 'pending') {
     const decide = canDecide(s, st), mine = me && st.submittedBy === me.id;
@@ -91,7 +91,7 @@ export function gatePanel(s, init, key) {
       ${changed ? `<div class="notice warn">${icon('alert', 16, '#F5A3F5')}<span>This gate was approved by ${esc(st.decidedByName)} on ${esc(day(st.decidedAt))}, but something it covers changed on ${esc(day(st.changedAt))}. Submit it again; later steps wait until it is re-approved.</span></div>` : ''}
       ${doc ? `<p class="small">When the Design Document is ready, submit it: a senior team member reviews it first, then the team lead gives the final review and approval. You can see the document below at any time; the final copy can be downloaded once it is approved.</p>
       <p class="small">Checked: ${esc(gate.checks)}.</p>` : ''}
-      ${final ? `<p class="small">Before the next phase opens, your senior reviewer checks: ${esc(gate.checks)}. Their OK approves this gate.</p>` : ''}
+      ${final ? `<p class="small">Before the next phase opens, your senior reviewer checks: ${esc(gate.checks)}. Once they approve it, the next phase opens.</p>` : ''}
       <p class="small" ${vendor ? 'hidden' : ''}>Before the next phase opens, an approver checks: ${esc(gate.checks)}. Overdue after ${a.settings.overdueDays} working day${a.settings.overdueDays === 1 ? '' : 's'}; escalated to the backup approver after ${a.settings.escalateDays} more.</p>
       ${blocked ? `<p class="small" style="color:var(--quantum-pale)">${blocked}</p>` : ''}
       <div class="field"><label for="ap-note">Note for the ${vendor ? 'reviewer' : 'approver'} <span class="tiny">(optional)</span></label>
@@ -157,7 +157,7 @@ export function approvalSettingsView(s) {
       <p class="small">A team member with a reviewer sends each gate submission to that reviewer first. The reviewer passes it to the approver or sends it back with a comment. Whoever reviews a submission cannot also approve it, and an admin can step in for a reviewer. The escalation clock below starts when a submission reaches the approver; a review is overdue after the same number of working days.</p>
       ${reviewed.length ? `<div class="table-wrap"><table class="data"><thead><tr><th>Person</th><th>Reviewed by</th></tr></thead><tbody>
         ${each(reviewed, u => `<tr><td class="small">${esc(u.displayName)} <span class="tiny">${esc(u.id)}${u.role === 'vendor' ? ' · vendor' : ''}</span></td><td class="small">${esc(nameOf(u.reviewerId))} <span class="tiny">${esc(u.reviewerId)}</span></td></tr>`)}</tbody></table></div>` : '<p class="small">Nobody has a reviewer yet.</p>'}
-      <p class="tiny">Set or change a reviewer in Accounts: Edit the person, then choose a Reviewer. Vendors always have one: that senior team member's OK approves the vendor's Define and Learning gates, and reviews the Design Document before the team lead's final approval.</p>
+      <p class="tiny">Set or change a reviewer in Accounts: Edit the person, then choose a Reviewer. Vendors always have one: that senior team member approves the vendor's Define and Learning gates, and reviews the Design Document before the team lead's final approval.</p>
     </div>
     <form class="card" data-submit="approval-settings" novalidate>
       <h3 class="h3" style="font-size:17px">Escalation</h3>
