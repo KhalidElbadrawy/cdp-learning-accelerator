@@ -3,7 +3,7 @@
 import base64, io
 from PIL import Image, ImageDraw, ImageFilter, ImageChops
 im = Image.open('assets/rafeeq.webp').convert('RGBA')
-ARM = [(543, 442), (558, 402), (612, 408), (774, 478), (774, 650), (606, 650), (568, 502), (546, 472)]
+ARM = [(231, 442), (216, 402), (162, 408), (0, 478), (0, 650), (168, 650), (206, 502), (228, 472)]   # the robot's right forearm (on the viewer's left)
 mask = Image.new('L', im.size, 0); ImageDraw.Draw(mask).polygon(ARM, fill=255)
 mask = mask.filter(ImageFilter.GaussianBlur(1.5))
 a = im.getchannel('A')
