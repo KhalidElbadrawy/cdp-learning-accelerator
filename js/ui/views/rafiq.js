@@ -2,7 +2,7 @@
 // Everything here renders nothing when Rafeeq is unavailable, so the app looks as before.
 import { esc, icon, each, when, levelChip } from '../dom.js';
 import { DOMAINS } from '../../rules/framework.js';
-import { ROBOT_SRC } from './auth.js';
+import { ROBOT_BODY, ROBOT_ARM } from '../robotParts.js';
 
 // Rafeeq's icon: a speech bubble (a companion you talk to) holding a spark (AI).
 export const rafiqIcon = (size = 16) => `<svg class="rq-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -30,6 +30,7 @@ export function rafiqInline(s, task, { heading, intro, cta, render, isEmpty }) {
 // Suggestions for the current step are offered by the floating robot instead of cards in the page.
 // Views call rafiqCard() while they are drawn; the offers are collected and shown in the robot's bubble.
 let offers = [];
+let partsSet = false;
 const seenTips = new Set();
 const nudged = new Set();
 let nudgeKey = null, idleTimer = 0, idleWired = false;
@@ -62,25 +63,77 @@ export function rafiqDock(s) {
   const body = offers.map((o, i) => `<div class="rq-offer" data-rafiq="${esc(o.task)}">${offerBody(s, o, lone, lone || i === 0 || o.intro !== offers[0].intro)}</div>`).join('');
   if (open && nudgeKey === key) nudgeKey = null;
   const nudge = nudgeKey === key;
-  return `<div class="rq-dock${open ? ' open' : ''}${nudge ? ' nudge' : ''}" data-key="${esc(key)}">
+  return `<div class="rq-dock${open ? ' open' : ''}${nudge ? ' nudge' : ''}${sideClasses()}" style="${posStyle()}" data-key="${esc(key)}">
     ${nudge ? nudgeMarkup(key) : ''}
     <div class="rq-bubble" role="dialog" aria-label="Rafeeq's suggestions">
       <div class="rq-bubble-body"><p class="rq-hello">${esc(hello)}</p>${body}</div>
     </div>
     <button class="rq-bot" type="button" data-act="rafiq-dock" data-key="${esc(key)}" aria-expanded="${open}" aria-label="Rafeeq has ${fresh} suggestion${fresh === 1 ? '' : 's'} for this step">
-      <span class="rq-bot-fig"><img src="${ROBOT_SRC}" alt="" draggable="false"><i class="rq-eye"></i><i class="rq-eye r"></i></span>
+      <span class="rq-bot-fig"><i class="rq-arm"></i><i class="rq-eye"></i><i class="rq-eye r"></i></span>
       ${when(fresh && !open && !seenTips.has(key), `<span class="rq-badge">${fresh}</span>`)}
     </button>
   </div>`;
 }
+// The robot can be dragged anywhere on the screen; its place is remembered on this device.
+// `pos` is the distance of the robot from the right and bottom edges, so it stays put when the window is resized.
+const POS_KEY = 'cdp-robot-pos';
+let pos = null;
+try { const p = JSON.parse(localStorage.getItem(POS_KEY) || 'null'); if (p && isFinite(p.r) && isFinite(p.b)) pos = { r: +p.r, b: +p.b }; } catch (e) { /* storage unavailable */ }
+const botSize = () => (typeof innerWidth !== 'undefined' && innerWidth <= 640 ? 64 : 84);
+function clampPos() {
+  const w = botSize(), h = w * 0.9, p = pos || { r: innerWidth <= 640 ? 12 : 22, b: 18 };
+  return { r: Math.max(4, Math.min(p.r, innerWidth - w - 4)), b: Math.max(4, Math.min(p.b, innerHeight - h - 4)) };
+}
+const posStyle = () => { const p = clampPos(); return `right:${Math.round(p.r)}px;bottom:${Math.round(p.b)}px`; };
+function sideClasses() {
+  const p = clampPos(), w = botSize();
+  const left = innerWidth - p.r - w / 2 < innerWidth / 2, top = innerHeight - p.b - w * 0.9 < Math.min(420, innerHeight * 0.5);
+  return (left ? ' at-left' : '') + (top ? ' at-top' : '');
+}
+function wireDrag(dock) {
+  const bot = dock.querySelector('.rq-bot');
+  let start = null, moved = false;
+  bot.addEventListener('pointerdown', e => {
+    if (e.button) return;
+    const p = clampPos(); start = { x: e.clientX, y: e.clientY, r: p.r, b: p.b }; moved = false;
+    try { bot.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
+  });
+  bot.addEventListener('pointermove', e => {
+    if (!start) return;
+    const dx = e.clientX - start.x, dy = e.clientY - start.y;
+    if (!moved && Math.hypot(dx, dy) < 6) return;
+    moved = true; dock.classList.add('dragging');
+    pos = { r: start.r - dx, b: start.b - dy };
+    const p = clampPos(); pos = p;
+    dock.style.right = Math.round(p.r) + 'px'; dock.style.bottom = Math.round(p.b) + 'px';
+    const side = sideClasses();
+    dock.classList.toggle('at-left', side.includes('at-left')); dock.classList.toggle('at-top', side.includes('at-top'));
+  });
+  const end = () => {
+    if (!start) return;
+    start = null;
+    if (!moved) return;
+    dock.classList.remove('dragging');
+    try { localStorage.setItem(POS_KEY, JSON.stringify(pos)); } catch (err) { /* storage unavailable */ }
+    // A drag is not a click: swallow the click that follows the release.
+    const stop = ev => { ev.stopPropagation(); ev.preventDefault(); };
+    window.addEventListener('click', stop, { capture: true, once: true });
+    setTimeout(() => window.removeEventListener('click', stop, { capture: true }), 80);
+  };
+  bot.addEventListener('pointerup', end);
+  bot.addEventListener('pointercancel', end);
+}
+
 // Once the robot has been hovered or focused on a step, its notification badge stays away.
 export function mountDock(root) {
   watchIdle();
+  if (!partsSet) { partsSet = true; const st = document.documentElement.style; st.setProperty('--rq-body', `url(${ROBOT_BODY})`); st.setProperty('--rq-arm', `url(${ROBOT_ARM})`); }
   const dock = root.querySelector('.rq-dock');
   if (!dock) return;
   const seen = () => {
     seenTips.add(dock.dataset.key); const b = dock.querySelector('.rq-badge'); if (b) b.remove();
   };
+  wireDrag(dock);
   dock.addEventListener('pointerenter', seen);
   dock.addEventListener('focusin', seen);
 }

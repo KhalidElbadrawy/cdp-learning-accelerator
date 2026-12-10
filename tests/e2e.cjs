@@ -231,6 +231,14 @@ const FAKE = () => {
       await page.evaluate(() => { delete window.__rqIdle; });
       await click('.rq-nudge button[data-act="rafiq-nudge-off"]');
       if (await page.$('.rq-nudge')) throw new Error('nudge should close');
+      // The robot can be dragged; a drag does not open or pin the bubble, and it flips the bubble to stay on screen.
+      { const b = await page.$eval('.rq-bot', el => { const r = el.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+        await page.mouse.move(b[0], b[1]); await page.mouse.down(); await page.mouse.move(400, 300, { steps: 6 }); await page.mouse.move(180, 160, { steps: 6 }); await page.mouse.up();
+        await page.waitForTimeout(200);
+        const d = await page.$eval('.rq-dock', el => [el.className, Math.round(el.getBoundingClientRect().x)]);
+        if (d[1] > 200 || !d[0].includes('at-left') || !d[0].includes('at-top') || d[0].includes('open')) throw new Error('robot drag failed: ' + d);
+        await page.hover('.rq-bot', { force: true }); await page.waitForTimeout(400); await shot('17-rafiq-dragged');
+        await page.mouse.down(); await page.mouse.move(700, 500, { steps: 6 }); await page.mouse.move(1340, 900, { steps: 6 }); await page.mouse.up(); await page.mouse.move(300, 300); await page.waitForTimeout(200); }
       await page.hover('.rq-bot', { force: true });
       await page.waitForTimeout(400); await shot('17-rafiq-hover');
       await click('button[data-act="rafiq-run"][data-task="needs"]');
