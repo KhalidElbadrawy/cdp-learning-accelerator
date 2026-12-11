@@ -669,7 +669,7 @@ table.data td .field { min-width: 120px; }
 .mascot.greet .spark { animation: spark-pop 1.1s ease-out both; }
 .mascot.greet .spark.k2 { animation-delay: .12s; } .mascot.greet .spark.k3 { animation-delay: .22s; } .mascot.greet .spark.k4 { animation-delay: .3s; }
 .landing-features { padding: 90px 0; }
-.landing-features h2, .landing-final h2 { margin: 12px 0 0; font-weight: 300; letter-spacing: -.02em; line-height: 1.12; font-size: clamp(28px, 3.4vw, 42px); max-width: 640px; }
+.landing-features h2, .landing-final h2, .landing-video h2 { margin: 12px 0 0; font-weight: 300; letter-spacing: -.02em; line-height: 1.12; font-size: clamp(28px, 3.4vw, 42px); max-width: 640px; }
 .landing-sub { max-width: 560px; margin: 14px 0 36px; color: var(--muted); }
 .landing-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .landing-card { padding: 26px; border-radius: 20px; border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.04); transition: border-color .25s, transform .25s, background .25s; }
@@ -793,3 +793,9 @@ table.data td .field { min-width: 120px; }
 .rq-dock.nudge .rq-bubble, .rq-dock.dragging .rq-nudge { display: none; }
 @media (max-width: 640px) { .rq-dock { width: 64px; } }
 @media print { .rq-dock { display: none; } }
+
+/* Landing page: introduction video */
+.landing-video { padding: 90px 0 20px; }
+.landing-player { max-width: 980px; margin-top: 32px; border-radius: 20px; overflow: hidden; border: 1px solid rgba(102,190,255,.28); background: #0B0D12; box-shadow: 0 40px 90px -30px rgba(0,149,255,.45), 0 30px 60px rgba(0,0,0,.5); }
+.landing-player video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #0B0D12; }
+@media (max-width: 640px) { .landing-video { padding: 60px 0 10px; } .landing-player { border-radius: 14px; margin-top: 22px; } }

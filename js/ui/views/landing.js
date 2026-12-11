@@ -40,6 +40,13 @@ export function landingView(s) {
         </div>
       </div>
     </section>
+    <section class="landing-video" id="landing-video"><div class="landing-wrap">
+      <span class="eyebrow">See how it works</span>
+      <h2>From go-live day back to the learning design</h2>
+      <div class="landing-player"><video controls preload="none" playsinline poster="assets/intro-poster.webp" aria-label="CDP Learning Accelerator introduction video">
+        <source src="assets/intro.mp4" type="video/mp4"><track kind="captions" src="assets/intro.vtt" srclang="en" label="English">
+      </video></div>
+    </div></section>
     <section class="landing-features" id="landing-features"><div class="landing-wrap">
       <span class="eyebrow">What you get</span>
       <h2>Everything a learning design needs, in one flow</h2>

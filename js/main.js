@@ -80,7 +80,7 @@ Object.assign(clicks, {
     const open = state.auth.mode === 'none' || (state.auth.mode === 'signed-in' && !state.auth.user.mustChange);
     if (open && state.ready && allowed('create')) clicks['start-new']();
   },
-  'landing-more': () => document.getElementById('landing-features')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  'landing-more': () => document.getElementById('landing-video')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 });
 Object.assign(changes, authChanges);
 const FLOW_SCREENS = ['needs', 'personas', 'proficiency', 'capability', 'learning', 'assess', 'evidence', 'upload', 'classify', 'map', 'paths', 'pathedit', 'handoff'];
