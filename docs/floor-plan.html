@@ -54,7 +54,7 @@ th{text-align:left;font-weight:500;font-size:13px;color:var(--muted);padding:0 1
 td{padding:12px 14px 12px 0;border-bottom:1px solid var(--line);vertical-align:top}
 td.n{font-weight:700;color:var(--blue);white-space:nowrap}
 td .ph{display:inline-block;font-size:12px;padding:1px 8px;border-radius:999px;margin-top:4px;white-space:nowrap}
-.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:28px}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:28px}
 .card{border:1px solid var(--line);border-radius:6px;padding:16px 18px}
 .card h3{font-size:16px;font-weight:600;margin:0 0 6px;display:flex;align-items:center;gap:8px}
 .card p,.card li{font-size:14px;color:var(--muted);margin:0}
@@ -85,14 +85,14 @@ table{font-size:13.5px}.stack thead{display:none}.stack tr{display:grid;padding-
   <div class="top">
     <div>
       <h1>CDP Learning Accelerator floor plan</h1>
-      <p class="lede">Every screen in the tool as a room, in the order an initiative walks through them. Each room opens once the one before it is finished, and every change is saved to one shared database on the floor below.</p>
+      <p class="lede">Every screen in the tool as a room, in the order an initiative walks through them. Visitors arrive at the landing page, the Dashboard shows every initiative, and each numbered room opens once the one before it is finished. Every change is saved to one shared database on the floor below.</p>
     </div>
     <div class="key" aria-label="Key">
       <span><i class="sw" style="background:var(--define)"></i>Define</span>
       <span><i class="sw" style="background:var(--design)"></i>Design</span>
       <span><i class="sw" style="background:var(--assess)"></i>Assess</span>
       <span><i class="sw locked" style="border-style:dashed"></i>Locked for now</span>
-      <span><i class="r">R</i>Rafeeq suggestion card</span>
+      <span><i class="r">R</i>Rafeeq, the floating robot, has a suggestion</span>
       <span><i class="o">↓</i>File or email produced</span>
       <span><i class="dbi">DB</i>Shared database</span>
     </div>
@@ -106,7 +106,8 @@ table{font-size:13.5px}.stack thead{display:none}.stack tr{display:grid;padding-
     <p class="name">Lower floor <i>services behind the screens, on Render</i></p>
     <div class="svcs">
       <div class="svc"><span class="no">Service</span><b>Web server</b><ul>
-        <li>Serves the tool to every browser.</li>
+        <li>Serves the tool to every browser at cdplearningaccelerator.com (the Render address still works).</li>
+        <li>Streams the introduction video on the landing page.</li>
         <li>Holds the API key and database login; browsers never see them.</li>
         <li>Limits requests per visitor.</li></ul></div>
       <div class="svc db"><span class="no"><i class="dbi">DB</i> Shared database · Postgres</span><b>Initiatives, shared by everyone</b><ul>
@@ -132,17 +133,34 @@ table{font-size:13.5px}.stack thead{display:none}.stack tr{display:grid;padding-
 
   <div class="cards">
     <div class="card"><h3>Lobby and side rooms</h3><ul>
-      <li>Home: start a new initiative, see the current one and its next action.</li>
-      <li>Ongoing and Completed Initiatives: everyone's initiatives, to open, continue or delete; Recently deleted at the bottom restores any deleted in the last 90 days.</li>
+      <li>Home (landing page): the first thing every visitor sees, and where the Home button always returns. Animated headline, the robot mascot, a 90-second introduction video, the six things the tool gives you, and a "Start a new initiative" button.</li>
+      <li>Dashboard: counts of initiatives, the current initiative and its next action, a table of all initiatives, and initiatives by phase with alerts for overdue ones.</li>
+      <li>Ongoing and Completed Initiatives: everyone's initiatives, with search, a phase filter and sorting; open, continue or delete. Recently deleted at the bottom restores any deleted in the last 90 days.</li>
       <li>Persona Profile: the full definition of a persona, opened from Persona Selection.</li>
       <li>Edit Learning Path: change units and minutes, opened from Learning Paths.</li></ul></div>
-    <div class="card"><h3><i class="r">R</i>Rafeeq</h3><p>AI assistant on seven cards across six rooms. It only suggests: every change waits for Accept, and the built-in rules work without it. The open chat is switched off for now.</p></div>
+    <div class="card"><h3><i class="r">R</i>Rafeeq</h3><ul>
+      <li>A small floating robot at the bottom right of any room where it has a suggestion, with a badge showing how many. It waves, and can be dragged anywhere on the screen.</li>
+      <li>Hover over it or tap it for a speech bubble with the suggestion and its button. Results appear in the same bubble with Accept and Close.</li>
+      <li>After 30 seconds without activity it asks "Are you stuck?", once per room.</li>
+      <li>Seven suggestions across six rooms. The lesson plan draft stays inside the Learning Paths room because it is too large for a bubble.</li>
+      <li>It only suggests: every change waits for Accept, and the built-in rules work without it. The open chat is switched off for now.</li></ul></div>
+    <div class="card"><h3>In every room</h3><ul>
+      <li>Phase bar and step bar at the top show where you are; finished steps can be reopened.</li>
+      <li>Save indicator: "Saving…", "Saved" or "Not saved", with a warning before leaving with unsaved work.</li>
+      <li>Framework progress percentage.</li>
+      <li>Notification bell: approvals waiting, returned gates and overdue initiatives.</li>
+      <li>Guided tour of seven stops, shown the first time you start an initiative and available again from "Take the tour".</li></ul></div>
     <div class="card"><h3><i class="o">↓</i>What leaves the building</h3><ul>
       <li>CDP activities template (Excel or CSV) from room 8.</li>
-      <li>Initiative Design Document from room 12.</li>
+      <li>Initiative Design Document from room 12, with a contents list; download it or use "Save as PDF".</li>
       <li>Hand-off email to the platform vendor from room 12.</li></ul></div>
   </div>
-  <p class="foot">Initiatives are shared by everyone who uses the site. There is no sign-in yet, so anyone with the link can see and change them. Live tool: cdp-learning-accelerator.onrender.com</p>
+  <div class="card" style="margin-top:14px"><h3>Switched off for now</h3><ul>
+      <li>Sign-in and user accounts. While off, the landing page buttons go straight into the tool; when on, they lead to the sign-in page.</li>
+      <li>Approvals at the phase gates.</li>
+      <li>The content editor for the framework rules.</li>
+      <li>Phases 4 and 5 (Deploy, Measure) are not built yet.</li></ul></div>
+  <p class="foot">Initiatives are shared by everyone who uses the site. There is no sign-in yet, so anyone with the link can see and change them. Live tool: cdplearningaccelerator.com</p>
 </div></div>
 
 <script>
@@ -158,8 +176,8 @@ const ROOMS = [
   {n:8, name:'Upload Activities', ph:'design', what:'Download the template, have the vendor fill it in, upload Excel or CSV.', opens:'At least one activity is loaded.', out:['Activities template']},
   {n:9, name:'Classify', ph:'design', what:'Each activity gets a content type and proficiency, with the reason shown. Override any row.', opens:'No activity is left for review.', ai:['Second opinion on unsure rows']},
   {n:10, name:'Map Personas', ph:'design', what:'Tick which personas perform each role or activity. Decide on activities above a persona\'s level: unmap, lower or accept.', opens:'Every persona has activities and every above-level decision is made.', ai:['Match roles to personas']},
-  {n:11, name:'Learning Paths', ph:'design', what:'Generate one path per persona on the six-step journey, with timeline and lesson plan. Review each.', opens:'Every path is reviewed and confirmed.', ai:['Polish the wording','Design the lesson plan']},
-  {n:12, name:'Design Document Hand-off', ph:'design', what:'Record deviation decisions and the measurement owner, then hand off to the vendor.', opens:'End of the current tool.', out:['Design Document','Vendor email']}
+  {n:11, name:'Learning Paths', ph:'design', what:'Generate one path per persona on the six-step journey, with timeline and lesson plan. Review each.', opens:'Every path is reviewed and confirmed.', ai:['Polish the wording','Design the lesson plan (in the room)']},
+  {n:12, name:'Design Document Hand-off', ph:'design', what:'Record deviation decisions and the measurement owner, then hand off to the vendor.', opens:'End of the current tool.', out:['Design Document','Save as PDF','Vendor email']}
 ];
 const LOCKED = [{name:'Deploy', what:'Deployment Plan'},{name:'Measure', what:'Effectiveness Tracking Plan'}];
 const PH = {define:'Define', design:'Design', assess:'Assess'};
@@ -171,7 +189,7 @@ const rooms = ns => ns.map((n, i) => room(by(n), i < ns.length - 1)).join('');
 
 document.getElementById('plan').innerHTML =
   `<div class="row r1">
-    ${wing('lobby', 'Lobby', 'entrance', 1, `<div class="room"><span class="no">Entrance</span><b>Home</b><p>Start a new initiative or continue the current one. A banner moves anything saved only in this browser into the shared space.</p></div><div class="room"><span class="no">Side rooms</span><b>Ongoing · Completed</b><p>Everyone's initiatives, to open or delete. Recently deleted ones can be restored.</p></div>`)}
+    ${wing('lobby', 'Lobby', 'entrance', 1, `<div class="room"><span class="no">Entrance</span><b>Home · landing page</b><p>What the tool is, the introduction video, and "Start a new initiative". Home always returns here.</p><i class="door"></i></div><div class="room"><span class="no">Hall</span><b>Dashboard</b><p>All initiatives at a glance: counts, the current one and its next action, and initiatives by phase.</p></div><div class="room"><span class="no">Side rooms</span><b>Ongoing · Completed</b><p>Everyone's initiatives, to open or delete. Recently deleted ones can be restored.</p></div>`)}
     ${wing('define', 'Phase 1 · Define', 'rooms 1 to 4', 4, rooms([1,2,3,4]))}
   </div>
   <div class="row r2">
