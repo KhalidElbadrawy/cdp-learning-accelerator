@@ -117,6 +117,49 @@ export function parseCsv(text) {
   return rows;
 }
 
+// Cells copied from a spreadsheet: a tab between cells, a new line between rows. A cell that holds
+// a line break, tab or quote arrives wrapped in quotes.
+export function parseClipboard(text) {
+  const s = String(text || '').replace(/^\uFEFF/, '');
+  const rows = []; let row = [], cell = '', q = false, start = true;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (q) {
+      if (c === '"' && s[i + 1] === '"') { cell += '"'; i++; }
+      else if (c === '"' && (i + 1 === s.length || '\t\r\n'.includes(s[i + 1]))) q = false;
+      else cell += c;
+    } else if (c === '"' && start) { q = true; start = false; }
+    else if (c === '\t') { row.push(cell); cell = ''; start = true; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && s[i + 1] === '\n') i++;
+      row.push(cell); rows.push(row); row = []; cell = ''; start = true;
+    } else { cell += c; start = false; }
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  // Line breaks inside a cell become spaces; a trailing empty line is dropped.
+  const clean = rows.map(r => r.map(v => v.replace(/\s*[\r\n]+\s*/g, ' ').trim()));
+  while (clean.length && clean[clean.length - 1].every(v => !v)) clean.pop();
+  return clean;
+}
+
+// Places a pasted block in a four-column sheet (the template's columns) and returns the new sheet.
+// A block that starts with a recognised header row is placed by column name from the first
+// column; any other block lands where the cursor is (row r0, column c0).
+export function pasteIntoSheet(sheet, block, r0 = 0, c0 = 0) {
+  const W = TEMPLATE_COLUMNS.length, KEYS = ['module', 'workflow', 'name', 'role'];
+  const out = (sheet || []).map(r => r.slice());
+  const head = findHeader(block.slice(0, 1));
+  let placed;
+  if (head) placed = block.slice(1).map(r => KEYS.map(k => (head.idx[k] == null ? '' : String(r[head.idx[k]] == null ? '' : r[head.idx[k]]))));
+  else placed = block.map(r => r.slice(0, W - c0));
+  const col = head ? 0 : c0;
+  placed.forEach((r, i) => {
+    while (out.length <= r0 + i) out.push(Array(W).fill(''));
+    r.forEach((v, j) => { out[r0 + i][col + j] = v; });
+  });
+  return { sheet: out, rows: placed.length, header: !!head };
+}
+
 export function toCsv(rows) {
   return rows.map(r => r.map(v => {
     const s = String(v == null ? '' : v);

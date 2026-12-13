@@ -7,7 +7,7 @@ import { gates, canOpen, nextScreen, profiledPersonas, pathContext, modesOf, ass
 import { parseTransactionRows, mergeTransactions, setOverride, rolesOf, txLevel } from '../engine/transactions.js';
 import { toggleTx, toggleRole, resolveConflict, emptyPaths, mappingChanges, applyMappingChange } from '../engine/mapping.js';
 import { PROFILES } from '../rules/personas.js';
-import { PERSONA_PLAN } from '../rules/workbook.js';
+import { PERSONA_PLAN, TEMPLATE_COLUMNS } from '../rules/workbook.js';
 import { generatePath } from '../engine/paths.js';
 import { buildDocument } from '../engine/document.js';
 import { currentEmail, mailtoUrl, shortEmailBody } from '../engine/email.js';
@@ -18,6 +18,7 @@ import { gateState, gateName, docApprovals } from './views/approvals.js';
 import { suggestMapping } from '../engine/suggest.js';
 import { documentFile } from './views/document.js';
 import { rafiqClicks, rafiqInputs } from './rafiqActions.js';
+import { pasteClicks, pasteInputs, sheetRows, closeSheet, PASTE_SOURCE } from './pasteSheet.js';
 
 const fmt = d => d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 const PHASE_SCREENS = {
@@ -320,21 +321,35 @@ export const inputs = {
 
 Object.assign(clicks, rafiqClicks);
 Object.assign(inputs, rafiqInputs);
+Object.assign(clicks, pasteClicks);
+Object.assign(inputs, pasteInputs);
 
 export async function handleUpload(file) {
   setUi({ uploading: true, uploadReport: null });
   try {
-    const rows = await readSpreadsheet(file);
-    const res = parseTransactionRows(rows);
-    if (res.errors.length) { setUi({ uploading: false, uploadReport: { errors: res.errors } }); return; }
-    const before = active().paths.transactions || [];
-    const merged = mergeTransactions(before, res.transactions);
-    const kept = merged.filter(t => before.some(b => b.id === t.id)).length;
-    update(i => unreview({ ...i, paths: { ...(i.paths || emptyPaths()), transactions: merged, generatedAt: null } }));
-    setUi({ uploading: false, uploadReport: { ok: true, file: file.name, count: merged.length, kept, warnings: res.warnings } });
+    ingestRows(await readSpreadsheet(file), file.name);
   } catch (e) {
     setUi({ uploading: false, uploadReport: { errors: [e.message || 'The file could not be read.'] } });
   }
 }
+
+// Turns spreadsheet rows (from a file or the paste sheet) into the initiative's activities.
+function ingestRows(rows, source) {
+  const res = parseTransactionRows(rows);
+  if (res.errors.length) { setUi({ uploading: false, uploadReport: { errors: res.errors, source } }); return false; }
+  const before = active().paths.transactions || [];
+  const merged = mergeTransactions(before, res.transactions);
+  const kept = merged.filter(t => before.some(b => b.id === t.id)).length;
+  update(i => unreview({ ...i, paths: { ...(i.paths || emptyPaths()), transactions: merged, generatedAt: null } }));
+  setUi({ uploading: false, uploadReport: { ok: true, file: source, count: merged.length, kept, warnings: res.warnings } });
+  return true;
+}
+
+// The paste sheet: activities copied from a spreadsheet instead of uploaded as a file.
+clicks['paste-use'] = () => {
+  const rows = sheetRows();
+  if (!rows.length) return;
+  if (ingestRows([TEMPLATE_COLUMNS, ...rows], PASTE_SOURCE)) closeSheet({ clear: true });
+};
 
 export const _private = { unreview, profiledPersonas, saveNow, render };

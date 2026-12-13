@@ -289,6 +289,22 @@ table.data td.num, table.data th.num { text-align: right; }
 .drop { border: 1.5px dashed rgba(0,149,255,.5); border-radius: var(--radius); background: rgba(0,149,255,.06); padding: 30px 20px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; cursor: pointer; }
 .drop.over { background: rgba(0,149,255,.14); border-color: var(--blue-soft); }
 .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+/* The paste sheet: a spreadsheet in the page for activities copied from Excel. */
+.rafiq-card.paste-offer { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 14px; animation: paste-in .35s ease-out; }
+.paste-offer b { font-weight: 500; font-size: 14px; }
+.paste-bot { flex: none; width: 52px; height: auto; filter: drop-shadow(0 6px 12px rgba(0,149,255,.45)); }
+@keyframes paste-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.paste-sheet { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; border-radius: 14px; border: 1px solid rgba(0,149,255,.35); background: rgba(0,149,255,.05); }
+.paste-sheet kbd { font: inherit; font-size: 11px; padding: 1px 6px; border-radius: 5px; border: 1px solid rgba(255,255,255,.3); background: rgba(255,255,255,.08); }
+.table-wrap.paste-wrap { max-height: min(56vh, 520px); overflow: auto; overscroll-behavior: contain; border: 1px solid rgba(255,255,255,.16); border-radius: 10px; background: rgba(7,12,26,.5); }
+table.grid { width: 100%; min-width: 680px; border-collapse: collapse; font-size: 12.5px; table-layout: fixed; }
+table.grid th { position: sticky; top: 0; z-index: 2; background: #141a26; text-align: left; font-weight: 500; font-size: 11.5px; color: var(--faint); padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,.2); border-right: 1px solid rgba(255,255,255,.1); }
+table.grid td { padding: 0; border-bottom: 1px solid rgba(255,255,255,.1); border-right: 1px solid rgba(255,255,255,.1); }
+table.grid .rn { width: 52px; text-align: right; padding: 0 8px; color: var(--faint); font-size: 11px; background: rgba(255,255,255,.04); user-select: none; }
+table.grid th:nth-child(4) { width: 36%; }
+.paste-cell { display: block; width: 100%; height: 32px; padding: 0 10px; border: 0; background: none; color: var(--text); font: inherit; outline: none; }
+.paste-cell:focus { background: rgba(0,149,255,.14); box-shadow: inset 0 0 0 2px var(--blue); }
+@media (prefers-reduced-motion: reduce) { .rafiq-card.paste-offer { animation: none; } }
 .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .matrix { border-collapse: separate; border-spacing: 0; font-size: 12.5px; width: 100%; }
 .matrix th, .matrix td { padding: 8px 10px; border-bottom: 1px solid var(--line-soft); text-align: center; }
@@ -2562,6 +2578,49 @@ function parseCsv(text) {
   return rows;
 }
 
+// Cells copied from a spreadsheet: a tab between cells, a new line between rows. A cell that holds
+// a line break, tab or quote arrives wrapped in quotes.
+function parseClipboard(text) {
+  const s = String(text || '').replace(/^\uFEFF/, '');
+  const rows = []; let row = [], cell = '', q = false, start = true;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (q) {
+      if (c === '"' && s[i + 1] === '"') { cell += '"'; i++; }
+      else if (c === '"' && (i + 1 === s.length || '\t\r\n'.includes(s[i + 1]))) q = false;
+      else cell += c;
+    } else if (c === '"' && start) { q = true; start = false; }
+    else if (c === '\t') { row.push(cell); cell = ''; start = true; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && s[i + 1] === '\n') i++;
+      row.push(cell); rows.push(row); row = []; cell = ''; start = true;
+    } else { cell += c; start = false; }
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  // Line breaks inside a cell become spaces; a trailing empty line is dropped.
+  const clean = rows.map(r => r.map(v => v.replace(/\s*[\r\n]+\s*/g, ' ').trim()));
+  while (clean.length && clean[clean.length - 1].every(v => !v)) clean.pop();
+  return clean;
+}
+
+// Places a pasted block in a four-column sheet (the template's columns) and returns the new sheet.
+// A block that starts with a recognised header row is placed by column name from the first
+// column; any other block lands where the cursor is (row r0, column c0).
+function pasteIntoSheet(sheet, block, r0 = 0, c0 = 0) {
+  const W = TEMPLATE_COLUMNS.length, KEYS = ['module', 'workflow', 'name', 'role'];
+  const out = (sheet || []).map(r => r.slice());
+  const head = findHeader(block.slice(0, 1));
+  let placed;
+  if (head) placed = block.slice(1).map(r => KEYS.map(k => (head.idx[k] == null ? '' : String(r[head.idx[k]] == null ? '' : r[head.idx[k]]))));
+  else placed = block.map(r => r.slice(0, W - c0));
+  const col = head ? 0 : c0;
+  placed.forEach((r, i) => {
+    while (out.length <= r0 + i) out.push(Array(W).fill(''));
+    r.forEach((v, j) => { out[r0 + i][col + j] = v; });
+  });
+  return { sheet: out, rows: placed.length, header: !!head };
+}
+
 function toCsv(rows) {
   return rows.map(r => r.map(v => {
     const s = String(v == null ? '' : v);
@@ -2575,7 +2634,7 @@ function hash(s) {
   return (h >>> 0).toString(36);
 }
 
-return { txKey, parseTransactionRows, makeTransaction, txType, txLevel, txNeedsReview, setOverride, mergeTransactions, workflowsOf, rolesOf, parseCsv, toCsv };
+return { txKey, parseTransactionRows, makeTransaction, txType, txLevel, txNeedsReview, setOverride, mergeTransactions, workflowsOf, rolesOf, parseCsv, parseClipboard, pasteIntoSheet, toCsv };
 })();
 
 // ---- js/engine/mapping.js ----
@@ -5534,6 +5593,144 @@ const rafiqInputs = {
 return { rafiqClicks, rafiqInputs };
 })();
 
+// ---- js/ui/pasteSheet.js ----
+__m["js/ui/pasteSheet.js"] = (function () {
+// The paste sheet: a spreadsheet inside the tool for the Upload step. Where an organisation's
+// policy stops a file from being uploaded, the user copies the rows from their own spreadsheet and
+// pastes them here; nothing leaves their computer as a file.
+const { esc, icon, each, when } = __m["js/ui/dom.js"];
+const { state, setUi, render } = __m["js/ui/store.js"];
+const { TEMPLATE_COLUMNS } = __m["js/rules/workbook.js"];
+const { parseClipboard, pasteIntoSheet } = __m["js/engine/transactions.js"];
+const { ROBOT_BODY } = __m["js/ui/robotParts.js"];
+const PASTE_SOURCE = 'the pasted sheet';
+const W = TEMPLATE_COLUMNS.length, PAGE = 100, MIN_ROWS = 20;
+const blank = () => Array(W).fill('');
+
+// The sheet lives here, not in the page: only one page of rows is ever drawn, so large pastes stay fast.
+let sheet = [], page = 0, note = '';
+
+const used = r => r.some(v => String(v).trim());
+const named = r => String(r[2]).trim();
+const sheetRows = () => sheet.filter(used);
+const count = () => sheet.filter(named).length;
+const pages = () => Math.max(1, Math.ceil(sheet.length / PAGE));
+const num = n => n.toLocaleString('en-GB');
+
+// Always at least 20 rows, and a few empty ones after the last filled row to type or paste into.
+function pad() {
+  let last = -1;
+  sheet.forEach((r, i) => { if (used(r)) last = i; });
+  sheet.length = Math.max(last + 1, 0);
+  const want = Math.max(MIN_ROWS, last + 6);
+  while (sheet.length < want) sheet.push(blank());
+  page = Math.min(page, pages() - 1);
+}
+
+function closeSheet({ clear = false } = {}) {
+  if (clear) { sheet = []; page = 0; }
+  note = '';
+  setUi({ pasteOpen: false });
+}
+
+// Rafeeq introduces the sheet when a file could not be read. Without Rafeeq the same offer is a plain notice.
+function pasteOffer(s) {
+  const btn = `<button class="btn small rafiq-btn" data-act="paste-open">${icon('copy', 14)} Paste the data instead</button>`;
+  if (!s.rafiq || !s.rafiq.on) return `<div class="notice" id="paste-offer">${icon('info', 18, '#66BEFF')}<span style="flex:1"><b>Is the file blocked?</b> Copy the rows from your spreadsheet and paste them into a sheet here. No file is uploaded.</span>${btn}</div>`;
+  return `<div class="rafiq-card paste-offer" id="paste-offer">
+    <img class="paste-bot" src="${ROBOT_BODY}" alt="" width="52" height="47">
+    <div class="stack" style="gap:4px;flex:1 1 320px;min-width:0"><b>I can help with that.</b>
+      <span class="small">Some organisations block file uploads. Copy the rows from your spreadsheet and paste them into a sheet here instead. No file is uploaded, and thousands of rows are fine.</span></div>
+    ${btn}</div>`;
+}
+
+function pasteSheetView() {
+  pad();
+  const from = page * PAGE, rows = sheet.slice(from, from + PAGE), n = count(), pp = pages();
+  return `<div class="paste-sheet" id="paste-sheet">
+    <div class="row between" style="align-items:flex-start"><div class="stack" style="gap:4px;flex:1 1 360px;min-width:0"><b style="font-weight:500">Paste your activities</b>
+      <span class="small">Copy the rows in Excel or any spreadsheet, click a cell here and press <kbd>Ctrl</kbd> + <kbd>V</kbd>. Rows are added as needed. If your copy includes the header row, each column goes to the right place.</span></div>
+      <button class="btn small ghost" data-act="paste-close">Close</button></div>
+    <div class="table-wrap paste-wrap"><table class="grid"><thead><tr><th class="rn" aria-hidden="true"></th>${each(TEMPLATE_COLUMNS, c => `<th>${esc(c)}</th>`)}</tr></thead>
+      <tbody>${each(rows, (r, i) => `<tr><td class="rn">${from + i + 1}</td>${each(r, (v, c) => `<td><input class="paste-cell" data-inp="paste-cell" data-r="${from + i}" data-c="${c}" value="${esc(v)}" aria-label="${esc(TEMPLATE_COLUMNS[c])}, row ${from + i + 1}" autocomplete="off" spellcheck="false"></td>`)}</tr>`)}</tbody></table></div>
+    <div class="row between">
+      <span class="small" id="paste-status" role="status">${esc(note || status(n))}</span>
+      ${when(pp > 1, `<span class="row" style="gap:8px"><button class="btn small ghost" data-act="paste-page" data-to="${page - 1}" ${page ? '' : 'disabled'}>Previous</button><span class="tiny">Rows ${num(from + 1)} to ${num(Math.min(from + PAGE, sheet.length))} of ${num(sheet.length)}</span><button class="btn small ghost" data-act="paste-page" data-to="${page + 1}" ${page < pp - 1 ? '' : 'disabled'}>Next</button></span>`)}
+    </div>
+    <div class="row between"><button class="btn small ghost" data-act="paste-clear">Clear the sheet</button>
+      <button class="btn" id="paste-use" data-act="paste-use" ${n ? '' : 'disabled'}>${useLabel(n)}</button></div>
+  </div>`;
+}
+const status = n => (n ? `${num(n)} ${n === 1 ? 'row has' : 'rows have'} an activity.` : 'The sheet is empty. The Activity column is the only one that must be filled.');
+const useLabel = n => (n ? `Use ${n === 1 ? 'this activity' : `these ${num(n)} activities`}` : 'Use these activities');
+
+// Typing changes the count and the button without redrawing the sheet (a redraw would lose the cursor).
+function refresh() {
+  const n = count(), st = document.getElementById('paste-status'), b = document.getElementById('paste-use');
+  if (st) st.textContent = status(n);
+  if (b) { b.disabled = !n; b.textContent = useLabel(n); }
+}
+function focusCell(r, c) {
+  setTimeout(() => {
+    const el = document.querySelector(`.paste-cell[data-r="${r}"][data-c="${c}"]`);
+    if (el) { el.focus(); el.select(); }
+  }, 0);
+}
+
+const pasteClicks = {
+  'paste-open': () => { note = ''; setUi({ pasteOpen: true }); focusCell(page * PAGE, 0); },
+  'paste-close': () => closeSheet(),
+  'paste-clear': () => { sheet = []; page = 0; note = ''; render(); focusCell(0, 0); },
+  'paste-page': el => { page = Math.max(0, Math.min(pages() - 1, Number(el.dataset.to) || 0)); note = ''; render(); const w = document.querySelector('.paste-wrap'); if (w) w.scrollTop = 0; }
+};
+const pasteInputs = {
+  'paste-cell': el => {
+    const r = Number(el.dataset.r), c = Number(el.dataset.c);
+    if (!sheet[r]) return;
+    sheet[r][c] = el.value;
+    note = '';
+    // The last drawn row was just filled: draw more empty rows below it.
+    if (r >= sheet.length - 1 && el.value) { const at = el.selectionStart; render(); focusCell(r, c); setTimeout(() => { const n = document.querySelector(`.paste-cell[data-r="${r}"][data-c="${c}"]`); if (n) n.setSelectionRange(at, at); }, 0); }
+    else refresh();
+  }
+};
+
+function pasteAt(text, r, c) {
+  const block = parseClipboard(text);
+  if (!block.length) return;
+  const res = pasteIntoSheet(sheet, block, r, c);
+  sheet = res.sheet;
+  note = `${num(res.rows)} ${res.rows === 1 ? 'row' : 'rows'} pasted${res.header ? ' (header row recognised)' : ''}. ${status(count())}`;
+  render();
+  focusCell(r, res.header ? 0 : c);
+}
+
+function wirePasteSheet(root) {
+  root.addEventListener('paste', e => {
+    const el = e.target.closest('.paste-cell');
+    if (!el || !state.ui.pasteOpen) return;
+    const text = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
+    // A single value goes into the cell the usual way; a block of cells fills the sheet.
+    if (!/[\t\r\n]/.test(text.replace(/[\r\n]+$/, ''))) return;
+    e.preventDefault();
+    pasteAt(text, Number(el.dataset.r), Number(el.dataset.c));
+  });
+  // Enter and the up and down arrows move between rows, as in a spreadsheet.
+  root.addEventListener('keydown', e => {
+    const el = e.target.closest('.paste-cell');
+    if (!el || !['Enter', 'ArrowDown', 'ArrowUp'].includes(e.key)) return;
+    e.preventDefault();
+    const r = Number(el.dataset.r) + (e.key === 'ArrowUp' ? -1 : 1);
+    const next = root.querySelector(`.paste-cell[data-r="${r}"][data-c="${el.dataset.c}"]`);
+    if (next) { next.focus(); next.select(); }
+  });
+}
+
+const _sheet = { get: () => sheet, set: v => { sheet = v; page = 0; } };
+
+return { PASTE_SOURCE, sheetRows, closeSheet, pasteOffer, pasteSheetView, pasteClicks, pasteInputs, wirePasteSheet, _sheet };
+})();
+
 // ---- js/ui/actions.js ----
 __m["js/ui/actions.js"] = (function () {
 // Everything a click, tick or edit does. Each handler changes state through the store; views
@@ -5545,7 +5742,7 @@ const { gates, canOpen, nextScreen, profiledPersonas, pathContext, modesOf, asse
 const { parseTransactionRows, mergeTransactions, setOverride, rolesOf, txLevel } = __m["js/engine/transactions.js"];
 const { toggleTx, toggleRole, resolveConflict, emptyPaths, mappingChanges, applyMappingChange } = __m["js/engine/mapping.js"];
 const { PROFILES } = __m["js/rules/personas.js"];
-const { PERSONA_PLAN } = __m["js/rules/workbook.js"];
+const { PERSONA_PLAN, TEMPLATE_COLUMNS } = __m["js/rules/workbook.js"];
 const { generatePath } = __m["js/engine/paths.js"];
 const { buildDocument } = __m["js/engine/document.js"];
 const { currentEmail, mailtoUrl, shortEmailBody } = __m["js/engine/email.js"];
@@ -5556,6 +5753,7 @@ const { gateState, gateName, docApprovals } = __m["js/ui/views/approvals.js"];
 const { suggestMapping } = __m["js/engine/suggest.js"];
 const { documentFile } = __m["js/ui/views/document.js"];
 const { rafiqClicks, rafiqInputs } = __m["js/ui/rafiqActions.js"];
+const { pasteClicks, pasteInputs, sheetRows, closeSheet, PASTE_SOURCE } = __m["js/ui/pasteSheet.js"];
 const fmt = d => d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 const PHASE_SCREENS = {
   define: ['needs', 'personas', 'proficiency', 'capability'],
@@ -5857,22 +6055,36 @@ const inputs = {
 
 Object.assign(clicks, rafiqClicks);
 Object.assign(inputs, rafiqInputs);
+Object.assign(clicks, pasteClicks);
+Object.assign(inputs, pasteInputs);
 
 async function handleUpload(file) {
   setUi({ uploading: true, uploadReport: null });
   try {
-    const rows = await readSpreadsheet(file);
-    const res = parseTransactionRows(rows);
-    if (res.errors.length) { setUi({ uploading: false, uploadReport: { errors: res.errors } }); return; }
-    const before = active().paths.transactions || [];
-    const merged = mergeTransactions(before, res.transactions);
-    const kept = merged.filter(t => before.some(b => b.id === t.id)).length;
-    update(i => unreview({ ...i, paths: { ...(i.paths || emptyPaths()), transactions: merged, generatedAt: null } }));
-    setUi({ uploading: false, uploadReport: { ok: true, file: file.name, count: merged.length, kept, warnings: res.warnings } });
+    ingestRows(await readSpreadsheet(file), file.name);
   } catch (e) {
     setUi({ uploading: false, uploadReport: { errors: [e.message || 'The file could not be read.'] } });
   }
 }
+
+// Turns spreadsheet rows (from a file or the paste sheet) into the initiative's activities.
+function ingestRows(rows, source) {
+  const res = parseTransactionRows(rows);
+  if (res.errors.length) { setUi({ uploading: false, uploadReport: { errors: res.errors, source } }); return false; }
+  const before = active().paths.transactions || [];
+  const merged = mergeTransactions(before, res.transactions);
+  const kept = merged.filter(t => before.some(b => b.id === t.id)).length;
+  update(i => unreview({ ...i, paths: { ...(i.paths || emptyPaths()), transactions: merged, generatedAt: null } }));
+  setUi({ uploading: false, uploadReport: { ok: true, file: source, count: merged.length, kept, warnings: res.warnings } });
+  return true;
+}
+
+// The paste sheet: activities copied from a spreadsheet instead of uploaded as a file.
+clicks['paste-use'] = () => {
+  const rows = sheetRows();
+  if (!rows.length) return;
+  if (ingestRows([TEMPLATE_COLUMNS, ...rows], PASTE_SOURCE)) closeSheet({ clear: true });
+};
 
 const _private = { unreview, profiledPersonas, saveNow, render };
 
@@ -6658,6 +6870,7 @@ const { generatePath, formatMinutes, weekStart, formatDate, itemTime } = __m["js
 const { MODES, modeDeviations } = __m["js/engine/modes.js"];
 const { flowHeader } = __m["js/ui/views/shell.js"];
 const { rafiqCard, rafiqInline, renderClassify, renderMapping, renderPath, rafiqMark, renderSyllabus } = __m["js/ui/views/rafiq.js"];
+const { pasteOffer, pasteSheetView } = __m["js/ui/pasteSheet.js"];
 const { applyPolish, unitSpecs, lessonBase } = __m["js/engine/rafiq.js"];
 const confChip = c => ({ high: '<span class="chip done" style="padding:2px 8px">High</span>', medium: '<span class="chip info" style="padding:2px 8px">Medium</span>', low: '<span class="chip warn" style="padding:2px 8px">Low</span>', none: '<span class="chip warn" style="padding:2px 8px">None</span>' })[c] || '';
 
@@ -6676,6 +6889,8 @@ function uploadView(s, init) {
     </label>
     ${when(s.ui.uploading, `<div class="notice"><span class="spinner"></span><span>Reading the file…</span></div>`)}
     ${when(rep && rep.errors && rep.errors.length, () => `<div class="notice warn" role="alert">${icon('alert', 16, '#F5A3F5')}<span>${each(rep.errors, e => esc(e) + '<br>')}</span></div>`)}
+    ${when(rep && rep.errors && rep.errors.length && !s.ui.pasteOpen, () => pasteOffer(s))}
+    ${when(s.ui.pasteOpen, () => pasteSheetView(s))}
     ${when(rep && rep.ok, () => `<div class="notice ok">${icon('check', 16, '#4EA72E')}<span><b>${plural(rep.count, 'activity', 'activities')} read from ${esc(rep.file)}.</b>${rep.kept ? ` ${rep.kept} kept their earlier content type, proficiency and mapping.` : ''}${each(rep.warnings, w => '<br>' + esc(w))}</span></div>`)}
     ${when(tx.length, () => `<div class="stack" style="gap:8px"><b style="font-weight:500">${plural(tx.length, 'activity', 'activities')} loaded</b>
       <div class="table-wrap"><table class="data" style="min-width:640px"><thead><tr>${each(TEMPLATE_COLUMNS, c => `<th>${c}</th>`)}</tr></thead>
@@ -8145,6 +8360,7 @@ const { sidebar, mobileNav, topbar } = __m["js/ui/views/shell.js"];
 const { homeView, listView } = __m["js/ui/views/home.js"];
 const { needsView, personasView, proficiencyView, capabilityView, repoView } = __m["js/ui/views/define.js"];
 const { learningView, assessView, evidenceView } = __m["js/ui/views/modes.js"];
+const { wirePasteSheet } = __m["js/ui/pasteSheet.js"];
 const { uploadView, classifyView, mapView, pathsView, pathEditView } = __m["js/ui/views/paths.js"];
 const { handoffView } = __m["js/ui/views/handoff.js"];
 const { canOpen } = __m["js/engine/initiative.js"];
@@ -8348,6 +8564,8 @@ root.addEventListener('drop', e => {
   const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
   if (f) handleUpload(f);
 });
+
+wirePasteSheet(root);
 
 // Forms (sign-in, passwords, admin panel) are handled in script.
 root.addEventListener('submit', e => {

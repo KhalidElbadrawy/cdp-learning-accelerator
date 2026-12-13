@@ -279,6 +279,22 @@ table.data td.num, table.data th.num { text-align: right; }
 .drop { border: 1.5px dashed rgba(0,149,255,.5); border-radius: var(--radius); background: rgba(0,149,255,.06); padding: 30px 20px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; cursor: pointer; }
 .drop.over { background: rgba(0,149,255,.14); border-color: var(--blue-soft); }
 .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+/* The paste sheet: a spreadsheet in the page for activities copied from Excel. */
+.rafiq-card.paste-offer { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 14px; animation: paste-in .35s ease-out; }
+.paste-offer b { font-weight: 500; font-size: 14px; }
+.paste-bot { flex: none; width: 52px; height: auto; filter: drop-shadow(0 6px 12px rgba(0,149,255,.45)); }
+@keyframes paste-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.paste-sheet { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; border-radius: 14px; border: 1px solid rgba(0,149,255,.35); background: rgba(0,149,255,.05); }
+.paste-sheet kbd { font: inherit; font-size: 11px; padding: 1px 6px; border-radius: 5px; border: 1px solid rgba(255,255,255,.3); background: rgba(255,255,255,.08); }
+.table-wrap.paste-wrap { max-height: min(56vh, 520px); overflow: auto; overscroll-behavior: contain; border: 1px solid rgba(255,255,255,.16); border-radius: 10px; background: rgba(7,12,26,.5); }
+table.grid { width: 100%; min-width: 680px; border-collapse: collapse; font-size: 12.5px; table-layout: fixed; }
+table.grid th { position: sticky; top: 0; z-index: 2; background: #141a26; text-align: left; font-weight: 500; font-size: 11.5px; color: var(--faint); padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,.2); border-right: 1px solid rgba(255,255,255,.1); }
+table.grid td { padding: 0; border-bottom: 1px solid rgba(255,255,255,.1); border-right: 1px solid rgba(255,255,255,.1); }
+table.grid .rn { width: 52px; text-align: right; padding: 0 8px; color: var(--faint); font-size: 11px; background: rgba(255,255,255,.04); user-select: none; }
+table.grid th:nth-child(4) { width: 36%; }
+.paste-cell { display: block; width: 100%; height: 32px; padding: 0 10px; border: 0; background: none; color: var(--text); font: inherit; outline: none; }
+.paste-cell:focus { background: rgba(0,149,255,.14); box-shadow: inset 0 0 0 2px var(--blue); }
+@media (prefers-reduced-motion: reduce) { .rafiq-card.paste-offer { animation: none; } }
 .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .matrix { border-collapse: separate; border-spacing: 0; font-size: 12.5px; width: 100%; }
 .matrix th, .matrix td { padding: 8px 10px; border-bottom: 1px solid var(--line-soft); text-align: center; }

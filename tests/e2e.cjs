@@ -122,6 +122,21 @@ const FAKE = () => {
     await step('template download', async () => { await click('button:has-text("Download the template")'); await page.waitForTimeout(1500); });
     await step('upload transactions', async () => {
       const csv = 'System module,Process,Transaction,Platform role\nProcurement,Purchase to pay,Approve Purchase Order,Budget Approver\nProcurement,Purchase to pay,Create Purchase Requisition,Requester\nProcurement,Sourcing,Evaluate Supplier Bid Response,Procurement Officer\nFinance,Budgeting,Budget Preparation,Finance Planner\nHR,Performance,Performance Calibration,Line Manager\nHR,Performance,Request Feedback,Employee\nHR,Performance,Schedule Check-In,Line Manager\nHR,Talent,Create Individual Development Plan,Employee\nCMS,Publishing,Publish web page,Requester\nCMS,Publishing,Publish web page,Requester\n';
+      // A file that cannot be read brings the offer to paste; a block pasted into the sheet becomes activities.
+      await page.setInputFiles('#tx-file', { name: 'blocked.pdf', mimeType: 'application/pdf', buffer: Buffer.from('x') });
+      await page.waitForSelector('#paste-offer');
+      await shot('08-upload-error');
+      await click('[data-act="paste-open"]');
+      await page.waitForSelector('#paste-sheet');
+      const tsv = 'Platform role\tActivity\tProcess\tSystem module\n' + Array.from({ length: 1200 }, (_, i) => `Clerk\tCreate record ${i + 1}\tRecords\tArchive`).join('\n');
+      await page.focus('.paste-cell[data-r="0"][data-c="0"]');
+      await page.evaluate(t => { const dt = new DataTransfer(); dt.setData('text/plain', t); document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, tsv);
+      await page.waitForSelector('text=1,200 rows pasted (header row recognised)');
+      if (await page.inputValue('.paste-cell[data-r="0"][data-c="2"]') !== 'Create record 1') throw new Error('pasted columns not placed by header');
+      await shot('08-paste-sheet');
+      await click('#paste-use');
+      await page.waitForSelector('text=1200 activities read from the pasted sheet');
+      if (await page.$('#paste-sheet')) throw new Error('paste sheet still open');
       await page.setInputFiles('#tx-file', { name: 'transactions.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
       await page.waitForSelector('text=9 activities read');
       await shot('08-upload');

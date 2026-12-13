@@ -7,6 +7,7 @@ import { sidebar, mobileNav, topbar } from './ui/views/shell.js';
 import { homeView, listView } from './ui/views/home.js';
 import { needsView, personasView, proficiencyView, capabilityView, repoView } from './ui/views/define.js';
 import { learningView, assessView, evidenceView } from './ui/views/modes.js';
+import { wirePasteSheet } from './ui/pasteSheet.js';
 import { uploadView, classifyView, mapView, pathsView, pathEditView } from './ui/views/paths.js';
 import { handoffView } from './ui/views/handoff.js';
 import { canOpen } from './engine/initiative.js';
@@ -211,6 +212,8 @@ root.addEventListener('drop', e => {
   const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
   if (f) handleUpload(f);
 });
+
+wirePasteSheet(root);
 
 // Forms (sign-in, passwords, admin panel) are handled in script.
 root.addEventListener('submit', e => {

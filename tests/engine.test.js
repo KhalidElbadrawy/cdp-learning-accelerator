@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { domainLevel, freshAnswers, baselineAnswers, deriveRow, newRow, answerQuestion } from '../js/engine/proficiency.js';
 import { MODES, modeModel, defaultModes, modeDeviations, modesUpToLevel, defaultAssess, assessDeviations, assessComplete, modeLevel } from '../js/engine/modes.js';
 import { classifyTransaction } from '../js/engine/classify.js';
-import { parseTransactionRows, parseCsv, toCsv, txLevel, txType, setOverride, mergeTransactions, makeTransaction, txNeedsReview } from '../js/engine/transactions.js';
+import { parseTransactionRows, parseClipboard, pasteIntoSheet, parseCsv, toCsv, txLevel, txType, setOverride, mergeTransactions, makeTransaction, txNeedsReview } from '../js/engine/transactions.js';
 import { emptyPaths, isMapped, toggleTx, toggleRole, levelConflicts, resolveConflict, mappingIssues, personaTransactions } from '../js/engine/mapping.js';
 import { modeMinutes, generatePath, transactionPlan, formatMinutes, weekStart } from '../js/engine/paths.js';
 import { newInitiative, normalizeInitiative, gates, summary, nextScreen, canOpen, pathContext, phaseStates } from '../js/engine/initiative.js';
@@ -156,6 +156,28 @@ test('CSV round trip with quotes, commas and semicolon files', () => {
   assert.deepEqual(parseCsv(toCsv(rows)), rows);
   assert.deepEqual(parseCsv('a;b\r\nc;d e,f\r\n'), [['a', 'b'], ['c', 'd e,f']]);
   assert.deepEqual(parseCsv('﻿Transaction\nX'), [['Transaction'], ['X']]);
+});
+
+test('clipboard: tabs, commas inside cells, quoted cells with line breaks, trailing line', () => {
+  assert.deepEqual(parseClipboard('HR\tPay, leave\tRun payroll\tOfficer\r\nHR\t\tApprove leave\t\r\n'),
+    [['HR', 'Pay, leave', 'Run payroll', 'Officer'], ['HR', '', 'Approve leave', '']]);
+  assert.deepEqual(parseClipboard('A\t"Create plan\nfor ""Q1"""\tB'), [['A', 'Create plan for "Q1"', 'B']]);
+  assert.deepEqual(parseClipboard('Review 5" screens\tX'), [['Review 5" screens', 'X']]);
+  assert.deepEqual(parseClipboard(''), []);
+});
+test('paste sheet: a header row places columns by name; without one the block lands at the cursor', () => {
+  const withHead = pasteIntoSheet([], [['Role', 'Transaction', 'Notes', 'Module'], ['Buyer', 'Create order', 'x', 'Procurement']], 0, 2);
+  assert.equal(withHead.header, true);
+  assert.deepEqual(withHead.sheet, [['Procurement', '', 'Create order', 'Buyer']]);
+  const plain = pasteIntoSheet([['M', '', '', '']], [['Approve order', 'Manager', 'extra'], ['Close order', 'Buyer', 'extra']], 0, 2);
+  assert.equal(plain.header, false);
+  assert.deepEqual(plain.sheet, [['M', '', 'Approve order', 'Manager'], ['', '', 'Close order', 'Buyer']]);
+});
+test('paste sheet: 5,000 pasted rows become 5,000 activities', () => {
+  const text = Array.from({ length: 5000 }, (_, i) => `Mod\tProc\tCreate record ${i}\tClerk`).join('\n');
+  const { sheet, rows } = pasteIntoSheet([], parseClipboard(text), 0, 0);
+  assert.equal(rows, 5000);
+  assert.equal(parseTransactionRows([TEMPLATE_COLUMNS, ...sheet]).transactions.length, 5000);
 });
 
 // ---------- mapping ----------

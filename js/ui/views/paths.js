@@ -11,6 +11,7 @@ import { generatePath, formatMinutes, weekStart, formatDate, itemTime } from '..
 import { MODES, modeDeviations } from '../../engine/modes.js';
 import { flowHeader } from './shell.js';
 import { rafiqCard, rafiqInline, renderClassify, renderMapping, renderPath, rafiqMark, renderSyllabus } from './rafiq.js';
+import { pasteOffer, pasteSheetView } from '../pasteSheet.js';
 import { applyPolish, unitSpecs, lessonBase } from '../../engine/rafiq.js';
 
 const confChip = c => ({ high: '<span class="chip done" style="padding:2px 8px">High</span>', medium: '<span class="chip info" style="padding:2px 8px">Medium</span>', low: '<span class="chip warn" style="padding:2px 8px">Low</span>', none: '<span class="chip warn" style="padding:2px 8px">None</span>' })[c] || '';
@@ -30,6 +31,8 @@ export function uploadView(s, init) {
     </label>
     ${when(s.ui.uploading, `<div class="notice"><span class="spinner"></span><span>Reading the file…</span></div>`)}
     ${when(rep && rep.errors && rep.errors.length, () => `<div class="notice warn" role="alert">${icon('alert', 16, '#F5A3F5')}<span>${each(rep.errors, e => esc(e) + '<br>')}</span></div>`)}
+    ${when(rep && rep.errors && rep.errors.length && !s.ui.pasteOpen, () => pasteOffer(s))}
+    ${when(s.ui.pasteOpen, () => pasteSheetView(s))}
     ${when(rep && rep.ok, () => `<div class="notice ok">${icon('check', 16, '#4EA72E')}<span><b>${plural(rep.count, 'activity', 'activities')} read from ${esc(rep.file)}.</b>${rep.kept ? ` ${rep.kept} kept their earlier content type, proficiency and mapping.` : ''}${each(rep.warnings, w => '<br>' + esc(w))}</span></div>`)}
     ${when(tx.length, () => `<div class="stack" style="gap:8px"><b style="font-weight:500">${plural(tx.length, 'activity', 'activities')} loaded</b>
       <div class="table-wrap"><table class="data" style="min-width:640px"><thead><tr>${each(TEMPLATE_COLUMNS, c => `<th>${c}</th>`)}</tr></thead>
