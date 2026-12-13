@@ -25,7 +25,7 @@ works without it.
 | Design | Learning Modes |
 | Assess | Assessment Modes, Readiness Evidence |
 | Design (content) | Upload activities, Classify, Map Personas, Learning Paths, Design Document Hand-off |
-| Deploy, Measure | Shown as locked; not built |
+| Deploy, Measure | Not built; hidden from the phase timeline and the progress figure |
 
 Outputs: the Initiative Design Document (downloadable), learning paths per persona, and an Excel
 workbook of classified activities.
@@ -216,7 +216,7 @@ Decisions still needed from IT:
 | Single sign-on | Not built (see above). |
 | Email notifications | Approvals do not send email; that needs a mail service. |
 | Approval time zone | Deadlines are counted in UTC unless `APPROVAL_TZ` is set. |
-| Deploy and Measure phases | Shown as locked; not built. |
+| Deploy and Measure phases | Not built; hidden. Remove `locked` in `js/rules/framework.js` to show them again. |
 | "Ask Rafeeq" chat | Built and kept working on the server, hidden in the interface. |
 | Lists | No filter by owner on the initiative lists. |
 | Browser tab title | Still reads "CDP Learning Accelerator Demo". |

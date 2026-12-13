@@ -197,8 +197,7 @@ const FAKE = () => {
       if (!(await page.textContent('.crumb')).includes('Capability Architecture')) throw new Error('Define phase did not open its last step');
       await click('.phase[data-phase="assess"]');
       if (!(await page.textContent('.crumb')).includes('Readiness Evidence')) throw new Error('Assess phase did not open its step');
-      await click('.phase[data-phase="deploy"]');
-      await page.waitForSelector('text=Deploy opens once its content is supplied');
+      if (await page.$('.phase[data-phase="deploy"], .phase[data-phase="measure"]')) throw new Error('Deploy and Measure should be hidden');
       await click('.phase[data-phase="design"]');
       if (!(await page.textContent('.crumb')).includes('Design Document Hand-off')) throw new Error('Design phase did not open its next step');
     });

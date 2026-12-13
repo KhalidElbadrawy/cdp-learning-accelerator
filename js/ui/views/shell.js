@@ -98,20 +98,21 @@ const phaseOf = screen => {
   return PHASES.find(p => p.key === f.phase).label;
 };
 
-// The five phases, connected; done phases are green.
+// The phases that have content, connected; done phases are green.
 export function phaseStepper(init, current, { embedded = false } = {}) {
   const st = init ? phaseStates(init) : { define: 'active', design: 'locked', assess: 'locked', deploy: 'locked', measure: 'locked' };
+  const shown = PHASES.filter(p => !p.locked);
   const statusText = { done: 'Complete', active: 'In progress', locked: 'Not started' };
   const outputs = { define: 'Capability Architecture', design: 'Learning Modes, then Learning Paths and Design Document', assess: 'Assessment Modes', deploy: 'Deployment Plan', measure: 'Effectiveness Tracking Plan' };
-  return `<div class="phases ${embedded ? 'embedded' : ''}" role="list" aria-label="CDP Learning Framework phases">${each(PHASES, (p, i) => {
+  return `<div class="phases ${embedded ? 'embedded' : ''}" role="list" style="--phase-count:${shown.length}" aria-label="CDP Learning Framework phases">${each(shown, (p, i) => {
     const state = st[p.key];
-    const prev = i > 0 ? st[PHASES[i - 1].key] : null;
+    const prev = i > 0 ? st[shown[i - 1].key] : null;
     const line = x => (x === 'done' ? 'var(--done)' : 'rgba(255,255,255,.16)');
     const cur = current === p.key;
     const label = `${p.label}: ${p.locked ? 'locked until its content is supplied' : statusText[state]}. Go to this phase.`;
     return `<button type="button" class="phase ${state} ${cur ? 'current' : ''}" role="listitem" data-act="go-phase" data-phase="${p.key}" title="${esc(label)}" aria-label="${esc(label)}" ${cur ? 'aria-current="step"' : ''}>
       ${when(i > 0, `<span class="track l" style="background:${line(prev)}"></span>`)}
-      ${when(i < 4, `<span class="track r" style="background:${line(state)}"></span>`)}
+      ${when(i < shown.length - 1, `<span class="track r" style="background:${line(state)}"></span>`)}
       <span class="dot">${state === 'done' ? '✓' : p.n}</span>
       <span class="pl">${p.label}</span>
       <span class="po">${esc(outputs[p.key])}</span>

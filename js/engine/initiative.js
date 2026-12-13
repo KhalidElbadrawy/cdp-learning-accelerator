@@ -128,8 +128,8 @@ const COUNTED = ['needs', 'personas', 'proficiency', 'capability', 'learning', '
 export function summary(init, now = Date.now()) {
   const g = gates(init);
   const done = COUNTED.filter(k => g[k]).length;
-  // Deploy and Measure are part of the cycle but locked, so a finished hand-off reads 13 of 15.
-  const pct = Math.round(done / (COUNTED.length + 2) * 100);
+  // Deploy and Measure are hidden until they have content, so a finished hand-off reads 100%.
+  const pct = Math.round(done / COUNTED.length * 100);
   const screen = nextScreen(init);
   const phase = g.handoff ? 'handoff' : (FLOW.find(f => f.screen === screen) || {}).phase || 'define';
   const due = Date.parse(init.due || '');

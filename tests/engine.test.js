@@ -306,7 +306,7 @@ test('gates open in flow order', () => {
   const done = { ...i, paths: { ...i.paths, generatedAt: 1 }, reviewed: { 'End users': true, 'Super users': true }, pathsConfirmed: true };
   assert.equal(gates(done).handoff, true);
   assert.equal(summary(done).done, true);
-  assert.equal(summary(done).pct, 87);
+  assert.equal(summary(done).pct, 100);
   assert.equal(phaseStates(done).design, 'done');
 });
 test('go-live date is required in Define', () => {

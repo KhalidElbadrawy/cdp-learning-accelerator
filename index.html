@@ -177,7 +177,7 @@ table.data td.num, table.data th.num { text-align: right; }
 .bar > span { display: block; height: 100%; border-radius: 999px; }
 
 /* ---- stepper ---- */
-.phases { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 16px 10px 14px; }
+.phases { display: grid; grid-template-columns: repeat(var(--phase-count, 3), minmax(0, 1fr)); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 16px 10px 14px; }
 .phase { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; position: relative; padding: 4px 4px 6px; background: none; border: 0; color: inherit; border-radius: 12px; cursor: pointer; font: inherit; }
 .phase:hover { background: rgba(255,255,255,.05); }
 .phase:hover .dot { border-color: var(--blue-soft); }
@@ -387,7 +387,7 @@ table.grid th:nth-child(4) { width: 36%; }
   .mobile-nav button[aria-current="page"] { background: rgba(0,149,255,.16); border-color: rgba(0,149,255,.5); color: #fff; }
   main { padding: 18px max(16px, env(safe-area-inset-right, 0px)) 60px max(16px, env(safe-area-inset-left, 0px)); }
   .topbar { padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px)); }
-  .phases { grid-template-columns: repeat(5, minmax(56px, 1fr)); overflow-x: auto; }
+  .phases { grid-template-columns: repeat(var(--phase-count, 3), minmax(56px, 1fr)); overflow-x: auto; }
   .phase .po { display: none; }
   .stats { border-left: 0; border-top: 1px solid var(--line-soft); }
   .card { padding: 18px 16px; }
@@ -1755,7 +1755,8 @@ const DOMAINS = [
   { key: 'support', name: 'Supporting others', short: 'Supporting others', header: 'Supporting others' }
 ];
 
-// Framework phases. Deploy and Measure stay locked until their content is supplied.
+// Framework phases. Deploy and Measure have no content yet: they are locked and hidden from the
+// phase timeline and the progress figure. Remove `locked` to bring a phase back.
 const PHASES = [
   { key: 'define', n: 1, label: 'Define', output: 'Capability Architecture' },
   { key: 'design', n: 2, label: 'Design', output: 'Learning modes and learning paths' },
@@ -2886,8 +2887,8 @@ const COUNTED = ['needs', 'personas', 'proficiency', 'capability', 'learning', '
 function summary(init, now = Date.now()) {
   const g = gates(init);
   const done = COUNTED.filter(k => g[k]).length;
-  // Deploy and Measure are part of the cycle but locked, so a finished hand-off reads 13 of 15.
-  const pct = Math.round(done / (COUNTED.length + 2) * 100);
+  // Deploy and Measure are hidden until they have content, so a finished hand-off reads 100%.
+  const pct = Math.round(done / COUNTED.length * 100);
   const screen = nextScreen(init);
   const phase = g.handoff ? 'handoff' : (FLOW.find(f => f.screen === screen) || {}).phase || 'define';
   const due = Date.parse(init.due || '');
@@ -6300,20 +6301,21 @@ const phaseOf = screen => {
   return PHASES.find(p => p.key === f.phase).label;
 };
 
-// The five phases, connected; done phases are green.
+// The phases that have content, connected; done phases are green.
 function phaseStepper(init, current, { embedded = false } = {}) {
   const st = init ? phaseStates(init) : { define: 'active', design: 'locked', assess: 'locked', deploy: 'locked', measure: 'locked' };
+  const shown = PHASES.filter(p => !p.locked);
   const statusText = { done: 'Complete', active: 'In progress', locked: 'Not started' };
   const outputs = { define: 'Capability Architecture', design: 'Learning Modes, then Learning Paths and Design Document', assess: 'Assessment Modes', deploy: 'Deployment Plan', measure: 'Effectiveness Tracking Plan' };
-  return `<div class="phases ${embedded ? 'embedded' : ''}" role="list" aria-label="CDP Learning Framework phases">${each(PHASES, (p, i) => {
+  return `<div class="phases ${embedded ? 'embedded' : ''}" role="list" style="--phase-count:${shown.length}" aria-label="CDP Learning Framework phases">${each(shown, (p, i) => {
     const state = st[p.key];
-    const prev = i > 0 ? st[PHASES[i - 1].key] : null;
+    const prev = i > 0 ? st[shown[i - 1].key] : null;
     const line = x => (x === 'done' ? 'var(--done)' : 'rgba(255,255,255,.16)');
     const cur = current === p.key;
     const label = `${p.label}: ${p.locked ? 'locked until its content is supplied' : statusText[state]}. Go to this phase.`;
     return `<button type="button" class="phase ${state} ${cur ? 'current' : ''}" role="listitem" data-act="go-phase" data-phase="${p.key}" title="${esc(label)}" aria-label="${esc(label)}" ${cur ? 'aria-current="step"' : ''}>
       ${when(i > 0, `<span class="track l" style="background:${line(prev)}"></span>`)}
-      ${when(i < 4, `<span class="track r" style="background:${line(state)}"></span>`)}
+      ${when(i < shown.length - 1, `<span class="track r" style="background:${line(state)}"></span>`)}
       <span class="dot">${state === 'done' ? '✓' : p.n}</span>
       <span class="pl">${p.label}</span>
       <span class="po">${esc(outputs[p.key])}</span>
@@ -7507,7 +7509,7 @@ __m["js/ui/tour.js"] = (function () {
 // It lives outside #app, so redraws of the page never interrupt it.
 const KEY = 'cdp-tour-done';
 const STEPS = [
-  { sel: '.phases', title: 'Five phases, one flow', text: 'Every initiative moves through Define, Design and Assess. Deploy and Measure come later. The highlighted phase is the one you are in.' },
+  { sel: '.phases', title: 'Three phases, one flow', text: 'Every initiative moves through Define, Design and Assess. The highlighted phase is the one you are in.' },
   { sel: '.steps', title: 'Steps in this phase', text: 'Each phase has a few steps. A tick marks a finished step, and later steps open as you complete the earlier ones.' },
   { sel: '#need-name', title: 'Start with the business need', text: 'Name the platform, then describe what should change for the people who use it. The rest of the design builds on this.' },
   { sel: '#save-chip', title: 'Saved as you go', text: 'A new initiative stays a draft until you save its Business Needs. After that, every change is saved for you.' },

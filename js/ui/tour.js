@@ -3,7 +3,7 @@
 // It lives outside #app, so redraws of the page never interrupt it.
 const KEY = 'cdp-tour-done';
 const STEPS = [
-  { sel: '.phases', title: 'Five phases, one flow', text: 'Every initiative moves through Define, Design and Assess. Deploy and Measure come later. The highlighted phase is the one you are in.' },
+  { sel: '.phases', title: 'Three phases, one flow', text: 'Every initiative moves through Define, Design and Assess. The highlighted phase is the one you are in.' },
   { sel: '.steps', title: 'Steps in this phase', text: 'Each phase has a few steps. A tick marks a finished step, and later steps open as you complete the earlier ones.' },
   { sel: '#need-name', title: 'Start with the business need', text: 'Name the platform, then describe what should change for the people who use it. The rest of the design builds on this.' },
   { sel: '#save-chip', title: 'Saved as you go', text: 'A new initiative stays a draft until you save its Business Needs. After that, every change is saved for you.' },

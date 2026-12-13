@@ -16,7 +16,8 @@ export const DOMAINS = [
   { key: 'support', name: 'Supporting others', short: 'Supporting others', header: 'Supporting others' }
 ];
 
-// Framework phases. Deploy and Measure stay locked until their content is supplied.
+// Framework phases. Deploy and Measure have no content yet: they are locked and hidden from the
+// phase timeline and the progress figure. Remove `locked` to bring a phase back.
 export const PHASES = [
   { key: 'define', n: 1, label: 'Define', output: 'Capability Architecture' },
   { key: 'design', n: 2, label: 'Design', output: 'Learning modes and learning paths' },

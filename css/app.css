@@ -167,7 +167,7 @@ table.data td.num, table.data th.num { text-align: right; }
 .bar > span { display: block; height: 100%; border-radius: 999px; }
 
 /* ---- stepper ---- */
-.phases { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 16px 10px 14px; }
+.phases { display: grid; grid-template-columns: repeat(var(--phase-count, 3), minmax(0, 1fr)); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 16px 10px 14px; }
 .phase { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; position: relative; padding: 4px 4px 6px; background: none; border: 0; color: inherit; border-radius: 12px; cursor: pointer; font: inherit; }
 .phase:hover { background: rgba(255,255,255,.05); }
 .phase:hover .dot { border-color: var(--blue-soft); }
@@ -377,7 +377,7 @@ table.grid th:nth-child(4) { width: 36%; }
   .mobile-nav button[aria-current="page"] { background: rgba(0,149,255,.16); border-color: rgba(0,149,255,.5); color: #fff; }
   main { padding: 18px max(16px, env(safe-area-inset-right, 0px)) 60px max(16px, env(safe-area-inset-left, 0px)); }
   .topbar { padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px)); }
-  .phases { grid-template-columns: repeat(5, minmax(56px, 1fr)); overflow-x: auto; }
+  .phases { grid-template-columns: repeat(var(--phase-count, 3), minmax(56px, 1fr)); overflow-x: auto; }
   .phase .po { display: none; }
   .stats { border-left: 0; border-top: 1px solid var(--line-soft); }
   .card { padding: 18px 16px; }
