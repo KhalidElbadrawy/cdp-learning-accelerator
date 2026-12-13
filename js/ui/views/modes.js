@@ -100,7 +100,7 @@ export function evidenceView(s, init) {
   <section class="card">
     <div class="card-head">
       <div class="stack" style="gap:6px"><span class="eyebrow">Assess phase output</span><h2 class="h2">Assessment Modes and Readiness Evidence</h2>
-        <p class="lead">The evidence to look for per persona and where it comes from. These measures feed the Effectiveness Tracking Plan in the Measure phase. Confirming them sends you back to Design to create the learning paths.</p></div>
+        <p class="lead">The evidence to look for per persona and where it comes from. These measures feed the Effectiveness Tracking Plan. Confirming them sends you back to Design to create the learning paths.</p></div>
       ${g.assessConfirmed ? '<span class="chip done">Confirmed</span>' : '<span class="chip soft">Ready to confirm</span>'}
     </div>
     ${each(people, p => {

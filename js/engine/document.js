@@ -17,8 +17,8 @@ export const MODE_FAMILIES = [
 export function successMeasure(outcome) {
   const list = processList(outcome).map(o => o.replace(/[.\s]+$/, '').replace(/^([A-Z])(?=[a-z])/, c => c.toLowerCase()));
   if (!list.length) return '';
-  if (list.length === 1) return `Evidence that the business outcome is achieved: ${list[0]}. KPIs, baselines and targets are set in the Measure phase.`;
-  return `Evidence that each business outcome is achieved: ${list.map((o, i) => `(${i + 1}) ${o}`).join('; ')}. KPIs, baselines and targets are set in the Measure phase.`;
+  if (list.length === 1) return `Evidence that the business outcome is achieved: ${list[0]}. KPIs, baselines and targets are set in the Effectiveness Tracking Plan.`;
+  return `Evidence that each business outcome is achieved: ${list.map((o, i) => `(${i + 1}) ${o}`).join('; ')}. KPIs, baselines and targets are set in the Effectiveness Tracking Plan.`;
 }
 
 const an = w => `${/^[AEIOU]/i.test(w) ? 'An' : 'A'} ${w}`;
@@ -115,9 +115,9 @@ export function buildDocument(init, now = new Date()) {
     ],
     cycle: [
       ['01 Define', g.capability ? 'Complete' : 'Current'],
-      ['02 Design', g.handoff ? 'Complete, hand-off point' : (g.reviewed ? 'Complete' : (g.capability ? 'Current' : 'Upcoming'))],
+      ['02 Design', g.reviewed ? 'Complete' : (g.capability ? 'Current' : 'Upcoming')],
       ['03 Assess', g.assessConfirmed ? 'Complete' : (g.learning ? 'Current' : 'Upcoming')],
-      ['04 Deploy', 'Upcoming'], ['05 Measure', 'Upcoming']
+      ['04 Design Document Hand-off', g.handoff ? 'Current' : 'Upcoming']
     ],
     summary: {
       personas: people.length,

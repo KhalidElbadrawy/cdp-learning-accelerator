@@ -14,7 +14,7 @@ export const DOC_TEXT = {
   secA3Title: "Assessment and readiness evidence",
   secA3Intro: "Levels are cumulative: a persona at a higher level also completes the modes below it.",
   secA4Title: "Measurement hand-off",
-  secA4Intro: "The readiness evidence feeds the Effectiveness Tracking Plan in the Measure phase.",
+  secA4Intro: "The readiness evidence feeds the Effectiveness Tracking Plan.",
   secA5Title: "Approval and sign-off",
   secA5Intro: "Gate approvals recorded in the CDP Learning Accelerator.",
   partALabel: "Part A",
@@ -29,7 +29,7 @@ export const DOC_TEXT = {
   org: "Common Digital Platforms",
   docTitle: "Design Document",
   coverIntro: "Defines the learning solution for this initiative: who is affected, the proficiency each persona needs, how each persona learns and proves readiness, and exactly what the vendor builds.",
-  outcomesNote: "Success is evidenced against these outcomes; KPIs, baselines and targets are set in the Measure phase."
+  outcomesNote: "Success is evidenced against these outcomes; KPIs, baselines and targets are set in the Effectiveness Tracking Plan."
 };
 
 // Labels shown in the content editor, in document order.

@@ -396,7 +396,9 @@ test('hand-off sits at the end of Design', () => {
   const i = fullInitiative();
   const done = { ...i, paths: { ...i.paths, generatedAt: 1 }, reviewed: { 'End users': true, 'Super users': true }, pathsConfirmed: true };
   assert.equal(summary(done).stage, 'Hand-off');
-  assert.equal(buildDocument(done).cycle[1][1], 'Complete, hand-off point');
+  assert.equal(buildDocument(done).cycle[1][1], 'Complete');
+  assert.deepEqual(buildDocument(done).cycle[3], ['04 Design Document Hand-off', 'Current']);
+  assert.equal(buildDocument(done).cycle.length, 4);
 });
 test('critical processes are a numbered list', async () => {
   const { processList } = await import('../js/engine/initiative.js');
