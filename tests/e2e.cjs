@@ -208,7 +208,16 @@ const FAKE = () => {
       await click('button:has-text("Back to review")');
       await page.waitForSelector('text=Path insights');
       await page.waitForSelector('text=Learning unit 1');
-      for (let t = 0; t < 3; t++) { await click(`.tabs .tab >> nth=${t}`); await click('input[data-chg="mark-reviewed"]'); }
+      // A lesson plan is required: the review box is off until each persona has one saved.
+      for (let t = 0; t < 3; t++) {
+        await click(`.tabs .tab >> nth=${t}`);
+        if (!(await page.isDisabled('input[data-chg="mark-reviewed"]'))) throw new Error('review should wait for the lesson plan');
+        await click('button[data-act="rafiq-run"][data-task^="lessons:"]');
+        await click('button:has-text("Save lesson plan")');
+        await page.waitForSelector('.syl-stats');
+        await click('input[data-chg="mark-reviewed"]');
+      }
+      if (await page.$('#lessons-needed')) throw new Error('lesson plan note should be gone');
       await shot('13-paths-reviewed');
       await click('button:has-text("Confirm learning paths")');
     });

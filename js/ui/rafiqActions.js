@@ -117,7 +117,10 @@ export const rafiqClicks = {
   'rafiq-dismiss': el => clearResult(el.dataset.task),
   'rafiq-nudge-off': () => { clearNudge(); render(); },
   'rafiq-dock': el => { const fromNudge = !!el.closest('.rq-nudge'); clearNudge(); if (fromNudge) { state.rafiq = { ...state.rafiq, dock: el.dataset.key }; render(); return; } state.rafiq = { ...state.rafiq, dock: state.rafiq.dock === el.dataset.key ? null : el.dataset.key }; render(); },
-  'lessons-remove': el => update(i => { const lessons = { ...(i.paths.lessons || {}) }; delete lessons[el.dataset.persona]; return { ...i, paths: { ...i.paths, lessons } }; }),
+  'lessons-remove': el => update(i => { const lessons = { ...(i.paths.lessons || {}) }; delete lessons[el.dataset.persona];
+    // Where the plan is required, a path without one is no longer reviewed.
+    const need = state.rafiq && state.rafiq.on;
+    return { ...i, paths: { ...i.paths, lessons }, ...(need ? { reviewed: { ...i.reviewed, [el.dataset.persona]: false }, pathsConfirmed: false } : {}) }; }),
   'lesson-toggle': el => {
     const all = { ...(state.ui.lessonOpen || {}) }, k = el.dataset.key, i = Number(el.dataset.idx);
     const cur = { ...(all[k] || {}) }; const was = cur[i] != null ? cur[i] : i === 0;

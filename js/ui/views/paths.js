@@ -14,6 +14,19 @@ import { rafiqCard, rafiqInline, renderClassify, renderMapping, renderPath, rafi
 import { pasteOffer, pasteSheetView } from '../pasteSheet.js';
 import { applyPolish, unitSpecs, lessonBase } from '../../engine/rafiq.js';
 
+// A lesson plan is required for every persona wherever Rafeeq is connected (he is the one who drafts
+// it). It counts only while it matches the path's current units.
+function planCurrent(init, x) {
+  const saved = init.paths.lessons?.[x.persona];
+  if (!saved) return false;
+  const p = { ...generatePath(init.paths, pathContext(init, x.persona), { durations: init.paths.durations?.[x.persona] }), title: x.title };
+  return saved.base === lessonBase(unitSpecs(p, pathInsights(p)));
+}
+export function lessonPlansMissing(s, init) {
+  if (!s.rafiq || !s.rafiq.on || !gates(init).generated) return [];
+  return profiledPersonas(init).filter(x => !planCurrent(init, x));
+}
+
 const confChip = c => ({ high: '<span class="chip done" style="padding:2px 8px">High</span>', medium: '<span class="chip info" style="padding:2px 8px">Medium</span>', low: '<span class="chip warn" style="padding:2px 8px">Low</span>', none: '<span class="chip warn" style="padding:2px 8px">None</span>' })[c] || '';
 
 export function uploadView(s, init) {
@@ -206,12 +219,13 @@ export function pathsView(s, init) {
   const rawIns = pathInsights(path);
   const ins = applyPolish(rawIns, init.paths.polish?.[cur.persona]);
   const reviewed = !!init.reviewed[cur.persona];
+  const missing = lessonPlansMissing(s, init), curMissing = missing.some(x => x.persona === cur.persona);
   const devs = modeDeviations(cur.prof, ctx.modes);
   return `${flowHeader(init, 'paths')}
   <section class="stack" style="gap:18px">
     <div class="card">
       <div class="card-head"><div class="stack" style="gap:6px"><span class="eyebrow">Create learning paths · Step 4 of 4</span><h2 class="h2">Review the learning paths</h2>
-        <p class="lead">Each path follows the common journey. Review every persona's path and mark it reviewed. To change a mode's minutes, the learning modes, the mapping or the assessment modes, use Edit path.</p></div>
+        <p class="lead">Each path follows the common journey. Review every persona's path, ${s.rafiq?.on ? 'create its lesson plan, ' : ''}and mark it reviewed. To change a mode's minutes, the learning modes, the mapping or the assessment modes, use Edit path.</p></div>
         <span class="chip ${g.reviewed ? 'done' : 'soft'}">${people.filter(x => init.reviewed[x.persona]).length} of ${people.length} reviewed</span></div>
       <div class="tabs" role="tablist">${each(people, x => `<button class="tab" role="tab" aria-selected="${x.persona === cur.persona}" data-act="ui" data-key="pathTab" data-val="${esc(x.persona)}">${init.reviewed[x.persona] ? '<span class="tick">✓</span>' : ''}${esc(x.title)}</button>`)}</div>
     </div>
@@ -247,9 +261,10 @@ export function pathsView(s, init) {
 
     <div class="card tight">
       <div class="row between">
-        <label class="row" style="cursor:pointer"><input type="checkbox" class="check" data-chg="mark-reviewed" data-persona="${esc(cur.persona)}" ${reviewed ? 'checked' : ''}><span>I have reviewed ${esc(cur.title)}'s learning path</span></label>
-        <button class="btn" data-act="confirm-paths" ${g.reviewed ? '' : 'disabled'}>${g.handoff ? 'Go to Design Document hand-off' : 'Confirm learning paths'} ${icon('arrow', 15)}</button>
+        <label class="row" style="cursor:pointer"><input type="checkbox" class="check" data-chg="mark-reviewed" data-persona="${esc(cur.persona)}" ${reviewed ? 'checked' : ''} ${curMissing && !reviewed ? 'disabled' : ''}><span>I have reviewed ${esc(cur.title)}'s learning path</span></label>
+        <button class="btn" data-act="confirm-paths" ${g.reviewed && !missing.length ? '' : 'disabled'}>${g.handoff ? 'Go to Design Document hand-off' : 'Confirm learning paths'} ${icon('arrow', 15)}</button>
       </div>
+      ${when(missing.length, () => `<span class="tiny" id="lessons-needed" style="color:var(--quantum-pale)">A lesson plan is required for every persona before the paths can be confirmed. Still needed: ${esc(missing.map(x => x.title).join(', '))}.${curMissing ? ' Create it in the Lesson plan card above, then mark this path as reviewed.' : ''}</span>`)}
       ${when(!g.reviewed, `<span class="tiny">Mark every persona's path as reviewed to continue. Changing a path's mapping, modes or minutes clears its review.</span>`)}
     </div>
   </section>`;
@@ -303,11 +318,11 @@ function lessonPlanCard(s, init, cur, path, rawIns) {
     render: d => `${renderSyllabus(d.units, open['draft:' + cur.persona], 'draft:' + cur.persona)}<div class="row"><button class="btn small rafiq-btn" data-act="rafiq-accept" data-task="${esc(task)}" data-kind="all">Save lesson plan</button></div>`,
     isEmpty: d => !d.units.length });
   return `<div class="card">
-    <div class="row between"><div class="stack" style="gap:4px"><h3 class="h3">Lesson plan</h3><span class="small">How each unit's content and learner experience will look, for the vendor to build.</span></div>
+    <div class="row between"><div class="stack" style="gap:4px"><h3 class="h3">Lesson plan ${when(s.rafiq?.on, () => (saved && !stale ? '<span class="chip done" style="margin-left:8px">Done</span>' : '<span class="chip warn" style="margin-left:8px">Required</span>'))}</h3><span class="small">How each unit's content and learner experience will look, for the vendor to build.</span></div>
       ${when(saved, `<div class="row">${when(s.rafiq?.on && !draft, `<button class="btn small ghost" data-act="rafiq-run" data-task="${esc(task)}">${rafiqMark(16)} Regenerate</button>`)}<button class="btn small ghost" data-act="lessons-remove" data-persona="${esc(cur.persona)}">Remove</button></div>`)}</div>
     ${when(saved && draft, draftCard)}
-    ${saved ? `${when(stale, `<div class="notice warn">${icon('alert', 16, '#F5A3F5')}<span>This path has changed since the lesson plan was made, so the plan is not added to the Design Document. ${s.rafiq?.on ? 'Regenerate it with Rafeeq.' : 'Regenerate it in claude.ai.'}</span></div>`)}
+    ${saved ? `${when(stale, `<div class="notice warn">${icon('alert', 16, '#F5A3F5')}<span>This path has changed since the lesson plan was made, so the plan is not added to the Design Document. ${s.rafiq?.on ? 'Regenerate it with Rafeeq.' : 'Regenerate it where Rafeeq is connected.'}</span></div>`)}
       ${renderSyllabus(saved.units, open[cur.persona], cur.persona)}`
-      : (s.rafiq?.on ? draftCard : '<span class="small">Rafeeq drafts lesson plans when the tool is opened in claude.ai.</span>')}
+      : (s.rafiq?.on ? draftCard : '<span class="small">Lesson plans are drafted by Rafeeq, who is not connected here, so this step is skipped.</span>')}
   </div>`;
 }

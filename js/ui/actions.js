@@ -17,6 +17,7 @@ import { blockedByApproval } from './approvalActions.js';
 import { gateState, gateName, docApprovals } from './views/approvals.js';
 import { suggestMapping } from '../engine/suggest.js';
 import { documentFile } from './views/document.js';
+import { lessonPlansMissing } from './views/paths.js';
 import { rafiqClicks, rafiqInputs } from './rafiqActions.js';
 import { pasteClicks, pasteInputs, sheetRows, closeSheet, PASTE_SOURCE } from './pasteSheet.js';
 
@@ -200,6 +201,8 @@ export const clicks = {
   }),
   'confirm-paths': () => {
     if (!gates(active()).reviewed) return;
+    const missing = lessonPlansMissing(state, active());
+    if (missing.length) { say(`Create a lesson plan first for: ${missing.map(x => x.title).join(', ')}.`); return; }
     if (!active().pathsConfirmed) { update(i => ({ ...i, pathsConfirmed: true })); say('Learning paths confirmed. The Design Document is ready for hand-off.'); }
     go('handoff');
   },

@@ -163,12 +163,17 @@ export const HELP = [
       'Choose a persona from the tabs.',
       'Read the journey from left to right and check the total learning time.',
       'Choose "Edit path" to change minutes, or to add and remove modes on the journey.',
+      'Create the lesson plan: in the "Lesson plan" card choose "Design with Rafeeq", read the draft, then choose "Save lesson plan". This is required for every persona.',
+      'Optional: open Rafeeq\'s bubble and choose "Polish with Rafeeq" to get a clearer narrative and unit titles. Accept it, or choose "Revert" to go back.',
       'Tick the box under the path to mark it as reviewed. Repeat for each persona.',
-      'When every path is reviewed, continue to the Design Document hand-off.'
+      'Choose "Confirm learning paths" to continue to the Design Document hand-off.'
     ],
     tips: [
-      'Changing the mapping or the modes later regenerates the path, and it must be reviewed again.',
-      'Where Rafeeq is available, he can polish the wording and draft a lesson plan. Nothing changes until you accept.'
+      'The lesson plan turns each learning unit into outcomes and short lessons, with the activities, learning mode and assessment for each. It goes into the Design Document for the vendor to build.',
+      'The review box stays off until the persona has a saved lesson plan. "Regenerate" drafts a new one, and "Remove" deletes it.',
+      'If the path changes after the plan is saved, the plan is marked out of date and must be regenerated.',
+      'Polishing changes wording only. Every fact, activity and minute stays the same.',
+      'Changing the mapping or the modes later regenerates the path, and it must be reviewed again.'
     ]
   },
   {
@@ -211,7 +216,8 @@ export const HELP = [
     tips: [
       'Nothing changes until you accept a suggestion.',
       'After 30 seconds without activity he asks "Are you stuck?". Choose "No, thanks" to stop him asking on that step.',
-      'He appears only where an AI model is connected.'
+      'Most of his suggestions are optional. The one exception is the lesson plan on the Learning Paths step, which is required for every persona.',
+      'He appears only where an AI model is connected. Where he is not connected, the lesson plan step is skipped.'
     ]
   }
 ];
