@@ -74,6 +74,13 @@ const FAKE = () => {
 
   try {
     await page.goto('http://app.test/index.html');
+    await step('manual from the first screen', async () => {
+      await page.click('.landing-links [data-act="landing-help"]');
+      await page.waitForSelector('#help-start');
+      await page.click('.nav button:has-text("Home")');
+      await page.waitForSelector('.landing-help');
+      await page.waitForTimeout(900);
+    });
     await step('landing page opens the tool', async () => { await page.waitForSelector('.landing #mascot'); await shot('00-landing'); await click('[data-act="landing-enter"]'); });
     await page.waitForSelector('.stats');
     await shot('01-home-empty');

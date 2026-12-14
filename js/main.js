@@ -1,5 +1,5 @@
 // Entry point: picks the screen view, renders it, and routes DOM events to the actions.
-import { state, subscribe, active, render, allowed, say, leaveLanding } from './ui/store.js';
+import { state, subscribe, active, render, allowed, say, leaveLanding, go } from './ui/store.js';
 import { boot } from './ui/store.js';
 import { clicks, changes, inputs, handleUpload } from './ui/actions.js';
 import { createRepository } from './services/storage.js';
@@ -81,6 +81,12 @@ Object.assign(clicks, {
     enterTool();
     const open = state.auth.mode === 'none' || (state.auth.mode === 'signed-in' && !state.auth.user.mustChange);
     if (open && state.ready && allowed('create')) clicks['start-new']();
+  },
+  // The manual, straight from the first screen.
+  'landing-help': () => {
+    enterTool();
+    const open = state.auth.mode === 'none' || (state.auth.mode === 'signed-in' && !state.auth.user.mustChange);
+    if (open) go('help');
   },
   'landing-more': () => document.getElementById('landing-video')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 });

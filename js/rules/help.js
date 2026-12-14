@@ -17,7 +17,8 @@ export const HELP = [
     tips: [
       'Your work is saved automatically. The chip at the top right shows "Saved".',
       'Initiatives are shared: everyone with the link sees and can edit the same ones.',
-      '"Take the tour" in the sidebar gives a one-minute walk through the screen.'
+      '"Take the tour" in the sidebar gives a one-minute walk through the screen.',
+      'This guide is always one click away: "How to use" on the landing page and in the sidebar, and "Help" at the top of every step.'
     ]
   },
   {

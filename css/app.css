@@ -847,3 +847,10 @@ table.data td .field { min-width: 120px; }
 @media (max-width: 900px) { .help-layout { grid-template-columns: 1fr; gap: 20px; } .help-toc { position: static; max-height: none; flex-direction: row; flex-wrap: wrap; gap: 6px 14px; } .help-toc-group { flex-basis: 100%; } .help-btn span { display: none; } .help-btn { padding: 8px; } }
 @media (prefers-reduced-motion: reduce) { .help-tip { animation: none; } }
 @media print { .help-tip, .help-btn { display: none; } }
+
+/* The manual, offered on the landing page. */
+.landing-nav-right { display: flex; align-items: center; gap: 22px; }
+.landing-links button { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
+.landing-help { align-self: flex-start; margin-top: 14px; display: inline-flex; align-items: center; gap: 7px; border: 0; background: none; padding: 4px 0; font: inherit; font-size: 13.5px; color: var(--blue-pale); cursor: pointer; animation: login-rise .6s cubic-bezier(.2, .7, .2, 1) both; animation-delay: .32s; }
+.landing-help:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
+@media (max-width: 560px) { .landing-links button { font-size: 12.5px; } .landing-nav-right { gap: 12px; } }

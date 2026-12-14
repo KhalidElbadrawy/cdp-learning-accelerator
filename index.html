@@ -858,6 +858,13 @@ table.data td .field { min-width: 120px; }
 @media (prefers-reduced-motion: reduce) { .help-tip { animation: none; } }
 @media print { .help-tip, .help-btn { display: none; } }
 
+/* The manual, offered on the landing page. */
+.landing-nav-right { display: flex; align-items: center; gap: 22px; }
+.landing-links button { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
+.landing-help { align-self: flex-start; margin-top: 14px; display: inline-flex; align-items: center; gap: 7px; border: 0; background: none; padding: 4px 0; font: inherit; font-size: 13.5px; color: var(--blue-pale); cursor: pointer; animation: login-rise .6s cubic-bezier(.2, .7, .2, 1) both; animation-delay: .32s; }
+.landing-help:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
+@media (max-width: 560px) { .landing-links button { font-size: 12.5px; } .landing-nav-right { gap: 12px; } }
+
 </style>
 </head>
 <body>
@@ -6261,7 +6268,8 @@ const HELP = [
     tips: [
       'Your work is saved automatically. The chip at the top right shows "Saved".',
       'Initiatives are shared: everyone with the link sees and can edit the same ones.',
-      '"Take the tour" in the sidebar gives a one-minute walk through the screen.'
+      '"Take the tour" in the sidebar gives a one-minute walk through the screen.',
+      'This guide is always one click away: "How to use" on the landing page and in the sidebar, and "Help" at the top of every step.'
     ]
   },
   {
@@ -7798,7 +7806,8 @@ function landingView(s) {
       <div class="stars st1"></div><div class="stars st2"></div>
       <div class="landing-wrap">
         <header class="landing-nav">${brand}
-          <button class="btn landing-pill" type="button" data-act="landing-enter"><span id="landing-enter-label">${esc(landingEnterLabel(s))}</span> ${icon('arrow', 14)}</button>
+          <span class="landing-nav-right"><nav class="landing-links" aria-label="Help"><button type="button" data-act="landing-help">${icon('help', 15)} How to use</button></nav>
+          <button class="btn landing-pill" type="button" data-act="landing-enter"><span id="landing-enter-label">${esc(landingEnterLabel(s))}</span> ${icon('arrow', 14)}</button></span>
         </header>
         <div class="landing-grid">
           <div class="landing-copy">
@@ -7809,6 +7818,7 @@ function landingView(s) {
               <button class="btn landing-main" type="button" data-act="landing-start">Start a new initiative ${icon('arrow', 15)}</button>
               <button class="btn landing-ghost" type="button" data-act="landing-more">See what it does</button>
             </div>
+            <button class="landing-help" type="button" data-act="landing-help">New here? Read the step-by-step guide ${icon('arrow', 13)}</button>
           </div>
           <div class="landing-bot">${mascot()}</div>
         </div>
@@ -8689,7 +8699,7 @@ return { loadFramework, frameworkInputs, frameworkChanges, frameworkClicks, fram
 // ---- js/main.js ----
 __m["js/main.js"] = (function () {
 // Entry point: picks the screen view, renders it, and routes DOM events to the actions.
-const { state, subscribe, active, render, allowed, say, leaveLanding } = __m["js/ui/store.js"];
+const { state, subscribe, active, render, allowed, say, leaveLanding, go } = __m["js/ui/store.js"];
 const { boot } = __m["js/ui/store.js"];
 const { clicks, changes, inputs, handleUpload } = __m["js/ui/actions.js"];
 const { createRepository } = __m["js/services/storage.js"];
@@ -8770,6 +8780,12 @@ Object.assign(clicks, {
     enterTool();
     const open = state.auth.mode === 'none' || (state.auth.mode === 'signed-in' && !state.auth.user.mustChange);
     if (open && state.ready && allowed('create')) clicks['start-new']();
+  },
+  // The manual, straight from the first screen.
+  'landing-help': () => {
+    enterTool();
+    const open = state.auth.mode === 'none' || (state.auth.mode === 'signed-in' && !state.auth.user.mustChange);
+    if (open) go('help');
   },
   'landing-more': () => document.getElementById('landing-video')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 });

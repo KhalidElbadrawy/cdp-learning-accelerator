@@ -24,7 +24,8 @@ export function landingView(s) {
       <div class="stars st1"></div><div class="stars st2"></div>
       <div class="landing-wrap">
         <header class="landing-nav">${brand}
-          <button class="btn landing-pill" type="button" data-act="landing-enter"><span id="landing-enter-label">${esc(landingEnterLabel(s))}</span> ${icon('arrow', 14)}</button>
+          <span class="landing-nav-right"><nav class="landing-links" aria-label="Help"><button type="button" data-act="landing-help">${icon('help', 15)} How to use</button></nav>
+          <button class="btn landing-pill" type="button" data-act="landing-enter"><span id="landing-enter-label">${esc(landingEnterLabel(s))}</span> ${icon('arrow', 14)}</button></span>
         </header>
         <div class="landing-grid">
           <div class="landing-copy">
@@ -35,6 +36,7 @@ export function landingView(s) {
               <button class="btn landing-main" type="button" data-act="landing-start">Start a new initiative ${icon('arrow', 15)}</button>
               <button class="btn landing-ghost" type="button" data-act="landing-more">See what it does</button>
             </div>
+            <button class="landing-help" type="button" data-act="landing-help">New here? Read the step-by-step guide ${icon('arrow', 13)}</button>
           </div>
           <div class="landing-bot">${mascot()}</div>
         </div>
