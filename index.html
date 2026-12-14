@@ -8802,7 +8802,8 @@ clicks['show-landing'] = () => { state.landing = true; render(); window.scrollTo
 // Landing page: into the tool, or to the sign-in page when sign-in is on.
 const enterTool = () => { leaveLanding(); render(); window.scrollTo?.(0, 0); };
 Object.assign(clicks, {
-  'landing-enter': enterTool,
+  // The button says Dashboard: after a visit to the manual it opens the Dashboard, not the manual again.
+  'landing-enter': () => { if (state.screen === 'help') state.screen = 'dash'; enterTool(); },
   'landing-start': () => {
     enterTool();
     const open = state.auth.mode === 'none' || (state.auth.mode === 'signed-in' && !state.auth.user.mustChange);

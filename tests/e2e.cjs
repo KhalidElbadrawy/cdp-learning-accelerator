@@ -324,7 +324,7 @@ const FAKE = () => {
       if (n !== 1) throw new Error('expected 1 stored initiative, got ' + n);
     });
     await step('phone width', async () => { await page.setViewportSize({ width: 400, height: 900 }); await page.waitForTimeout(200); const w = await page.evaluate(() => document.documentElement.scrollWidth); await shot('17-phone'); if (w > 402) throw new Error('page scrolls sideways: ' + w); });
-  } catch (e) { /* reported above */ }
+  } catch (e) { if (!process.exitCode) { console.log('FAIL', 'outside a step:', e.message.split('\n')[0]); process.exitCode = 1; } }
   console.log('downloads', JSON.stringify(await page.evaluate(() => window.__downloads)));
   console.log('ai calls', await page.evaluate(() => window.__aiCalls.length));
   console.log('console errors', errors.length ? errors : 'none');
