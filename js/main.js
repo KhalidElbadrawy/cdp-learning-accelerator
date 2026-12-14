@@ -8,6 +8,7 @@ import { homeView, listView } from './ui/views/home.js';
 import { needsView, personasView, proficiencyView, capabilityView, repoView } from './ui/views/define.js';
 import { learningView, assessView, evidenceView } from './ui/views/modes.js';
 import { wirePasteSheet } from './ui/pasteSheet.js';
+import { helpView, helpTip, helpClicks, wireHelp } from './ui/views/help.js';
 import { uploadView, classifyView, mapView, pathsView, pathEditView } from './ui/views/paths.js';
 import { handoffView } from './ui/views/handoff.js';
 import { canOpen } from './engine/initiative.js';
@@ -29,7 +30,7 @@ import { frameworkClicks, frameworkInputs, frameworkChanges, frameworkSubmits, l
 import { loadCurrentCatalog, syncCatalog, catalogOn } from './ui/catalogRuntime.js';
 
 const VIEWS = {
-  dash: homeView, ongoing: listView, done: listView, repo: repoView,
+  help: helpView, dash: homeView, ongoing: listView, done: listView, repo: repoView,
   needs: needsView, personas: personasView, proficiency: proficiencyView, capability: capabilityView,
   learning: learningView, assess: assessView, evidence: evidenceView,
   upload: uploadView, classify: classifyView, map: mapView, paths: pathsView, pathedit: pathEditView, handoff: handoffView,
@@ -118,12 +119,13 @@ function paint(s) {
   shownScreen = s.screen;
   const a = document.activeElement, focusId = a && a.id, sel = focusId && 'selectionStart' in a ? [a.selectionStart, a.selectionEnd] : null;
   resetOffers();
-  const scrollers = [...root.querySelectorAll('.table-wrap, .paper-wrap, .journey, .rq-bubble-body')].map(x => x.scrollTop + ':' + x.scrollLeft);
+  const scrollers = [...root.querySelectorAll('.table-wrap, .paper-wrap, .journey, .rq-bubble-body, .help-tip-body')].map(x => x.scrollTop + ':' + x.scrollLeft);
   root.innerHTML = `<div class="app">${sidebar(s)}<div class="main-col">${mobileNav(s)}${topbar(s, active())}<main id="main" class="${entering ? 'enter' : ''}">${view(s)}</main></div></div>
     ${rafiqDock(s)}
     ${askPanel(s)}
+    ${helpTip(s)}
     ${s.toast ? `<div class="toast" role="status">${esc(s.toast)}</div>` : ''}`;
-  [...root.querySelectorAll('.table-wrap, .paper-wrap, .journey, .rq-bubble-body')].forEach((x, i) => { const v = scrollers[i]; if (v) { const [t, l] = v.split(':'); x.scrollTop = +t; x.scrollLeft = +l; } });
+  [...root.querySelectorAll('.table-wrap, .paper-wrap, .journey, .rq-bubble-body, .help-tip-body')].forEach((x, i) => { const v = scrollers[i]; if (v) { const [t, l] = v.split(':'); x.scrollTop = +t; x.scrollLeft = +l; } });
   applyPermissions(root);
   wireJourneys(root);
   syncFab(s);
@@ -214,6 +216,8 @@ root.addEventListener('drop', e => {
 });
 
 wirePasteSheet(root);
+wireHelp(root);
+Object.assign(clicks, helpClicks);
 
 // Forms (sign-in, passwords, admin panel) are handled in script.
 root.addEventListener('submit', e => {

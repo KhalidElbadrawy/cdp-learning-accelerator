@@ -32,7 +32,8 @@ workbook of classified activities.
 
 ### Other screens
 
-Landing page (with the introduction video), Dashboard, Ongoing and Completed Initiatives, Recently
+Landing page (with the introduction video), Dashboard, the How to use manual with a Help tip on
+every screen (`js/rules/help.js`; screens rebuilt with `tools/help-shots.py` after `node tests/e2e.cjs`), Ongoing and Completed Initiatives, Recently
 deleted, a guided tour, and the floating Rafeeq robot (draggable; offers help after 30 seconds of
 inactivity).
 

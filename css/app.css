@@ -815,3 +815,35 @@ table.data td .field { min-width: 120px; }
 .landing-player { max-width: 980px; margin-top: 32px; border-radius: 20px; overflow: hidden; border: 1px solid rgba(102,190,255,.28); background: #0B0D12; box-shadow: 0 40px 90px -30px rgba(0,149,255,.45), 0 30px 60px rgba(0,0,0,.5); }
 .landing-player video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #0B0D12; }
 @media (max-width: 640px) { .landing-video { padding: 60px 0 10px; } .landing-player { border-radius: 14px; margin-top: 22px; } }
+
+/* ---- How to use: the manual page, the Help button and the help tip panel ---- */
+.help-btn { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border: 1px solid rgba(0,149,255,.45); border-radius: 999px; background: rgba(0,149,255,.1); color: var(--blue-pale); font-size: 12.5px; cursor: pointer; }
+.help-btn:hover, .help-btn[aria-expanded="true"] { background: rgba(0,149,255,.22); color: #fff; }
+.help-layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 34px; align-items: start; }
+.help-toc { position: sticky; top: 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 7px; max-height: calc(100vh - 32px); overflow: auto; padding-right: 6px; }
+.help-toc-group { margin-top: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--faint); }
+.help-toc-group:first-child { margin-top: 0; }
+.help-toc .link { text-align: left; font-size: 13px; color: var(--muted); }
+.help-toc .link:hover { color: #fff; }
+.help-body { display: flex; flex-direction: column; gap: 34px; min-width: 0; max-width: 860px; }
+.help-section { display: flex; flex-direction: column; gap: 14px; padding-bottom: 34px; border-bottom: 1px solid var(--line-soft); scroll-margin-top: 16px; }
+.help-section:last-child { border-bottom: 0; padding-bottom: 0; }
+.help-section p, .help-tip-body p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--muted); }
+.help-n { flex: none; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 500; color: #fff; background: var(--blue); }
+.help-sub { font-weight: 500; font-size: 13.5px; }
+.help-steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 7px; font-size: 13.5px; line-height: 1.55; }
+.help-steps li::marker { color: var(--blue-soft); font-weight: 500; }
+.help-tips { padding: 13px 16px; border-radius: 12px; border: 1px solid rgba(0,149,255,.3); background: rgba(0,149,255,.07); font-size: 13px; line-height: 1.55; }
+.help-tips b { font-weight: 500; }
+.help-tips ul { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; color: var(--muted); }
+.help-shot { margin: 0; border: 1px solid rgba(255,255,255,.16); border-radius: 12px; overflow: hidden; background: #070c1a; box-shadow: 0 14px 34px rgba(0,0,0,.35); }
+.help-shot img { display: block; width: 100%; height: auto; }
+.help-tip { position: fixed; top: 0; right: 0; bottom: 0; z-index: 46; width: min(380px, 100vw); display: flex; flex-direction: column; background: #10151f; border-left: 1px solid rgba(0,149,255,.35); box-shadow: -18px 0 40px rgba(0,0,0,.45); animation: help-in .22s ease-out; }
+@keyframes help-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.help-tip-head { display: flex; align-items: center; gap: 12px; padding: 16px; border-bottom: 1px solid var(--line); }
+.help-tip-head b { font-weight: 500; font-size: 15px; }
+.help-tip-body { flex: 1; overflow: auto; overscroll-behavior: contain; padding: 18px 16px 24px; display: flex; flex-direction: column; gap: 14px; align-items: flex-start; }
+.help-tip-body .help-tips { align-self: stretch; }
+@media (max-width: 900px) { .help-layout { grid-template-columns: 1fr; gap: 20px; } .help-toc { position: static; max-height: none; flex-direction: row; flex-wrap: wrap; gap: 6px 14px; } .help-toc-group { flex-basis: 100%; } .help-btn span { display: none; } .help-btn { padding: 8px; } }
+@media (prefers-reduced-motion: reduce) { .help-tip { animation: none; } }
+@media print { .help-tip, .help-btn { display: none; } }

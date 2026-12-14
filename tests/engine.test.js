@@ -11,6 +11,9 @@ import { buildDocument, successMeasure } from '../js/engine/document.js';
 import { defaultEmail, mailtoUrl, shortEmailBody, MAILTO_LIMIT } from '../js/engine/email.js';
 import { TEMPLATE_COLUMNS, TEMPLATE_EXAMPLES } from '../js/rules/workbook.js';
 import { PERSONAS, PROFILES } from '../js/rules/personas.js';
+import { HELP, HELP_GROUPS, helpFor } from '../js/rules/help.js';
+import { FLOW } from '../js/engine/initiative.js';
+import { existsSync } from 'node:fs';
 
 // ---------- proficiency ----------
 test('domainLevel: first No sets the level', () => {
@@ -491,4 +494,16 @@ test('readiness check scores the document and lists fixes', async () => {
   assert.ok(rc.score < 100);
   const late = readinessCheck(buildDocument(i), { ...i, needs: { ...i.needs, goLive: '2026-11-20' } }, Date.parse('2026-11-17'));
   assert.ok(late.issues.some(x => x.section === 'Timeline'));
+});
+
+// ---------- manual ----------
+test('manual: every step of the flow has a help section, and every section has its screen', () => {
+  FLOW.forEach(f => assert.ok(helpFor(f.screen), `no help for ${f.screen}`));
+  ['dash', 'ongoing', 'done', 'pathedit'].forEach(sc => assert.ok(helpFor(sc), `no help for ${sc}`));
+  assert.equal(new Set(HELP.map(h => h.key)).size, HELP.length);
+  HELP.forEach(h => {
+    assert.ok(HELP_GROUPS.includes(h.group), h.key);
+    assert.ok(h.what && h.steps.length >= 3, h.key);
+    [h.key, h.extraShot].filter(Boolean).forEach(k => assert.ok(existsSync(new URL(`../assets/help/${k}.webp`, import.meta.url)), `missing screen ${k}`));
+  });
 });

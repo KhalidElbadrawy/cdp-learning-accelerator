@@ -90,38 +90,45 @@ function sideClasses() {
   const left = innerWidth - p.r - w / 2 < innerWidth / 2, top = innerHeight - p.b - w * 0.9 < Math.min(420, innerHeight * 0.5);
   return (left ? ' at-left' : '') + (top ? ' at-top' : '');
 }
+// The drag is tracked here and on the window, not on the robot itself, so a redraw of the page in the
+// middle of a drag (an autosave, a colleague's change arriving) does not drop it.
+let drag = null, dragWired = false;
 function wireDrag(dock) {
-  const bot = dock.querySelector('.rq-bot');
-  let start = null, moved = false;
-  bot.addEventListener('pointerdown', e => {
+  dock.querySelector('.rq-bot').addEventListener('pointerdown', e => {
     if (e.button) return;
-    const p = clampPos(); start = { x: e.clientX, y: e.clientY, r: p.r, b: p.b }; moved = false;
-    try { bot.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
+    const p = clampPos(); drag = { x: e.clientX, y: e.clientY, r: p.r, b: p.b, moved: false };
   });
-  bot.addEventListener('pointermove', e => {
-    if (!start) return;
-    const dx = e.clientX - start.x, dy = e.clientY - start.y;
-    if (!moved && Math.hypot(dx, dy) < 6) return;
-    moved = true; dock.classList.add('dragging');
-    pos = { r: start.r - dx, b: start.b - dy };
+  if (drag && drag.moved) dock.classList.add('dragging');
+  if (dragWired) return;
+  dragWired = true;
+  window.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+    drag.moved = true;
+    pos = { r: drag.r - dx, b: drag.b - dy };
     const p = clampPos(); pos = p;
-    dock.style.right = Math.round(p.r) + 'px'; dock.style.bottom = Math.round(p.b) + 'px';
+    const d = document.querySelector('.rq-dock');
+    if (!d) return;
+    d.classList.add('dragging');
+    d.style.right = Math.round(p.r) + 'px'; d.style.bottom = Math.round(p.b) + 'px';
     const side = sideClasses();
-    dock.classList.toggle('at-left', side.includes('at-left')); dock.classList.toggle('at-top', side.includes('at-top'));
+    d.classList.toggle('at-left', side.includes('at-left')); d.classList.toggle('at-top', side.includes('at-top'));
   });
   const end = () => {
-    if (!start) return;
-    start = null;
+    if (!drag) return;
+    const moved = drag.moved;
+    drag = null;
     if (!moved) return;
-    dock.classList.remove('dragging');
+    document.querySelector('.rq-dock')?.classList.remove('dragging');
     try { localStorage.setItem(POS_KEY, JSON.stringify(pos)); } catch (err) { /* storage unavailable */ }
     // A drag is not a click: swallow the click that follows the release.
     const stop = ev => { ev.stopPropagation(); ev.preventDefault(); };
     window.addEventListener('click', stop, { capture: true, once: true });
     setTimeout(() => window.removeEventListener('click', stop, { capture: true }), 80);
   };
-  bot.addEventListener('pointerup', end);
-  bot.addEventListener('pointercancel', end);
+  window.addEventListener('pointerup', end);
+  window.addEventListener('pointercancel', end);
 }
 
 // Once the robot has been hovered or focused on a step, its notification badge stays away.

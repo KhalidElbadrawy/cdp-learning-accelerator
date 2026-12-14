@@ -826,6 +826,38 @@ table.data td .field { min-width: 120px; }
 .landing-player video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #0B0D12; }
 @media (max-width: 640px) { .landing-video { padding: 60px 0 10px; } .landing-player { border-radius: 14px; margin-top: 22px; } }
 
+/* ---- How to use: the manual page, the Help button and the help tip panel ---- */
+.help-btn { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border: 1px solid rgba(0,149,255,.45); border-radius: 999px; background: rgba(0,149,255,.1); color: var(--blue-pale); font-size: 12.5px; cursor: pointer; }
+.help-btn:hover, .help-btn[aria-expanded="true"] { background: rgba(0,149,255,.22); color: #fff; }
+.help-layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 34px; align-items: start; }
+.help-toc { position: sticky; top: 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 7px; max-height: calc(100vh - 32px); overflow: auto; padding-right: 6px; }
+.help-toc-group { margin-top: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--faint); }
+.help-toc-group:first-child { margin-top: 0; }
+.help-toc .link { text-align: left; font-size: 13px; color: var(--muted); }
+.help-toc .link:hover { color: #fff; }
+.help-body { display: flex; flex-direction: column; gap: 34px; min-width: 0; max-width: 860px; }
+.help-section { display: flex; flex-direction: column; gap: 14px; padding-bottom: 34px; border-bottom: 1px solid var(--line-soft); scroll-margin-top: 16px; }
+.help-section:last-child { border-bottom: 0; padding-bottom: 0; }
+.help-section p, .help-tip-body p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--muted); }
+.help-n { flex: none; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 500; color: #fff; background: var(--blue); }
+.help-sub { font-weight: 500; font-size: 13.5px; }
+.help-steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 7px; font-size: 13.5px; line-height: 1.55; }
+.help-steps li::marker { color: var(--blue-soft); font-weight: 500; }
+.help-tips { padding: 13px 16px; border-radius: 12px; border: 1px solid rgba(0,149,255,.3); background: rgba(0,149,255,.07); font-size: 13px; line-height: 1.55; }
+.help-tips b { font-weight: 500; }
+.help-tips ul { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; color: var(--muted); }
+.help-shot { margin: 0; border: 1px solid rgba(255,255,255,.16); border-radius: 12px; overflow: hidden; background: #070c1a; box-shadow: 0 14px 34px rgba(0,0,0,.35); }
+.help-shot img { display: block; width: 100%; height: auto; }
+.help-tip { position: fixed; top: 0; right: 0; bottom: 0; z-index: 46; width: min(380px, 100vw); display: flex; flex-direction: column; background: #10151f; border-left: 1px solid rgba(0,149,255,.35); box-shadow: -18px 0 40px rgba(0,0,0,.45); animation: help-in .22s ease-out; }
+@keyframes help-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.help-tip-head { display: flex; align-items: center; gap: 12px; padding: 16px; border-bottom: 1px solid var(--line); }
+.help-tip-head b { font-weight: 500; font-size: 15px; }
+.help-tip-body { flex: 1; overflow: auto; overscroll-behavior: contain; padding: 18px 16px 24px; display: flex; flex-direction: column; gap: 14px; align-items: flex-start; }
+.help-tip-body .help-tips { align-self: stretch; }
+@media (max-width: 900px) { .help-layout { grid-template-columns: 1fr; gap: 20px; } .help-toc { position: static; max-height: none; flex-direction: row; flex-wrap: wrap; gap: 6px 14px; } .help-toc-group { flex-basis: 100%; } .help-btn span { display: none; } .help-btn { padding: 8px; } }
+@media (prefers-reduced-motion: reduce) { .help-tip { animation: none; } }
+@media print { .help-tip, .help-btn { display: none; } }
+
 </style>
 </head>
 <body>
@@ -4069,6 +4101,7 @@ const levelChip = (l, extra = '') => `<span class="chip ${lvlClass(l)}">${esc(ex
 const plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + 's')}`;
 
 const ICONS = {
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.7 2.2c-.8.5-1.3 1-1.3 2"/><path d="M12 17h.01"/>',
   home: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   check: '<circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.4 2.4 4.6-4.9"/>',
@@ -5258,38 +5291,45 @@ function sideClasses() {
   const left = innerWidth - p.r - w / 2 < innerWidth / 2, top = innerHeight - p.b - w * 0.9 < Math.min(420, innerHeight * 0.5);
   return (left ? ' at-left' : '') + (top ? ' at-top' : '');
 }
+// The drag is tracked here and on the window, not on the robot itself, so a redraw of the page in the
+// middle of a drag (an autosave, a colleague's change arriving) does not drop it.
+let drag = null, dragWired = false;
 function wireDrag(dock) {
-  const bot = dock.querySelector('.rq-bot');
-  let start = null, moved = false;
-  bot.addEventListener('pointerdown', e => {
+  dock.querySelector('.rq-bot').addEventListener('pointerdown', e => {
     if (e.button) return;
-    const p = clampPos(); start = { x: e.clientX, y: e.clientY, r: p.r, b: p.b }; moved = false;
-    try { bot.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
+    const p = clampPos(); drag = { x: e.clientX, y: e.clientY, r: p.r, b: p.b, moved: false };
   });
-  bot.addEventListener('pointermove', e => {
-    if (!start) return;
-    const dx = e.clientX - start.x, dy = e.clientY - start.y;
-    if (!moved && Math.hypot(dx, dy) < 6) return;
-    moved = true; dock.classList.add('dragging');
-    pos = { r: start.r - dx, b: start.b - dy };
+  if (drag && drag.moved) dock.classList.add('dragging');
+  if (dragWired) return;
+  dragWired = true;
+  window.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+    drag.moved = true;
+    pos = { r: drag.r - dx, b: drag.b - dy };
     const p = clampPos(); pos = p;
-    dock.style.right = Math.round(p.r) + 'px'; dock.style.bottom = Math.round(p.b) + 'px';
+    const d = document.querySelector('.rq-dock');
+    if (!d) return;
+    d.classList.add('dragging');
+    d.style.right = Math.round(p.r) + 'px'; d.style.bottom = Math.round(p.b) + 'px';
     const side = sideClasses();
-    dock.classList.toggle('at-left', side.includes('at-left')); dock.classList.toggle('at-top', side.includes('at-top'));
+    d.classList.toggle('at-left', side.includes('at-left')); d.classList.toggle('at-top', side.includes('at-top'));
   });
   const end = () => {
-    if (!start) return;
-    start = null;
+    if (!drag) return;
+    const moved = drag.moved;
+    drag = null;
     if (!moved) return;
-    dock.classList.remove('dragging');
+    document.querySelector('.rq-dock')?.classList.remove('dragging');
     try { localStorage.setItem(POS_KEY, JSON.stringify(pos)); } catch (err) { /* storage unavailable */ }
     // A drag is not a click: swallow the click that follows the release.
     const stop = ev => { ev.stopPropagation(); ev.preventDefault(); };
     window.addEventListener('click', stop, { capture: true, once: true });
     setTimeout(() => window.removeEventListener('click', stop, { capture: true }), 80);
   };
-  bot.addEventListener('pointerup', end);
-  bot.addEventListener('pointercancel', end);
+  window.addEventListener('pointerup', end);
+  window.addEventListener('pointercancel', end);
 }
 
 // Once the robot has been hovered or focused on a step, its notification badge stays away.
@@ -6200,6 +6240,298 @@ function userMenu(s) {
 return { brand, ROBOT_SRC, mascot, loginView, passwordView, userMenu };
 })();
 
+// ---- js/rules/help.js ----
+__m["js/rules/help.js"] = (function () {
+// The how-to manual: one section per screen. The same text feeds the full manual (How to use, in the
+// sidebar) and the help tip that opens on each screen. Screens are made by tools/help-shots.py.
+// Pure data: change the wording here without touching the views.
+
+const HELP_GROUPS = ['Start', 'Define', 'Design', 'Assess', 'Create learning paths', 'Around the tool'];
+
+const HELP = [
+  {
+    key: 'start', group: 'Start', title: 'Getting started', screens: [],
+    what: 'The tool takes one platform initiative from the business need to a Design Document the vendor can build from. You move through three phases: Define, Design and Assess.',
+    steps: [
+      'On the landing page, choose "Dashboard". The Dashboard opens.',
+      'Choose "Start a new initiative". The first step, Business Needs, opens.',
+      'Work through the steps in order. Each step opens when the one before it is complete.',
+      'Use the phase timeline at the top, or the step bar under it, to go back to any finished step.'
+    ],
+    tips: [
+      'Your work is saved automatically. The chip at the top right shows "Saved".',
+      'Initiatives are shared: everyone with the link sees and can edit the same ones.',
+      '"Take the tour" in the sidebar gives a one-minute walk through the screen.'
+    ]
+  },
+  {
+    key: 'needs', group: 'Define', title: 'Business Needs', screens: ['needs'],
+    what: 'Record what the platform is, what must change and when it goes live. Every later step uses these four inputs.',
+    steps: [
+      'Type the platform name.',
+      'Pick the go-live date. It anchors the timing of each learning path.',
+      'Write each business outcome on its own line. Use "Add another outcome" for more.',
+      'List the critical processes the platform changes. Use "Add another process" for more.',
+      'Choose "Save and continue".'
+    ],
+    tips: [
+      'Write outcomes you can measure, for example "Fewer content support tickets".',
+      'The button stays off until all four inputs are filled.'
+    ]
+  },
+  {
+    key: 'personas', group: 'Define', title: 'Persona Selection', screens: ['personas', 'repo'],
+    what: 'Choose the groups of people the platform affects. Each selected persona gets its own proficiency level, modes and learning path.',
+    steps: [
+      'Read each persona card. "View persona profile" opens its full definition and typical roles.',
+      'Tick every persona the platform affects. "Select all" ticks them all.',
+      'Choose "Confirm Persona Selection".'
+    ],
+    tips: [
+      'Select only personas who will really use or govern the platform. Each one adds a learning path to design.',
+      'You can come back and change the selection; later steps adjust to it.'
+    ]
+  },
+  {
+    key: 'proficiency', group: 'Define', title: 'Proficiency Level', screens: ['proficiency'],
+    what: 'Set how capable each persona must be. For each of four capability domains you answer three Yes or No questions, and the tool works out the level: Essential, Proficient or Advanced.',
+    steps: [
+      'Choose a persona from the tabs at the top of the card.',
+      'Answer the three questions in each domain: Platform usage, Role knowledge, End-to-end process knowledge and Supporting others.',
+      'Repeat for every persona. A tick on the tab shows a persona is complete.',
+      'Choose "Continue to Capability Architecture".'
+    ],
+    tips: [
+      'The first "No" sets the level for that domain. All "Yes" means Advanced.',
+      'Each persona starts from its default level. Change an answer only where your platform differs.'
+    ]
+  },
+  {
+    key: 'capability', group: 'Define', title: 'Capability Architecture', screens: ['capability'],
+    what: 'Review the proficiency matrix: every persona against the four capability domains. Confirming it closes the Define phase and opens Design.',
+    steps: [
+      'Check each persona\'s level in every domain and its overall level.',
+      'If a level looks wrong, choose "Back to proficiency level" and change the answers.',
+      'Choose "Confirm Capability Architecture".'
+    ],
+    tips: [
+      'The overall level is the persona\'s highest domain level. It decides which learning and assessment modes are suggested.'
+    ]
+  },
+  {
+    key: 'learning', group: 'Design', title: 'Learning Modes', screens: ['learning'],
+    what: 'Choose how each persona will learn. The tool pre-selects the modes the framework sets for the persona\'s level.',
+    steps: [
+      'For each persona, review the ticked learning modes.',
+      'Tick or untick modes where your initiative needs something different.',
+      'Open "Show higher-level modes" to see modes above the persona\'s level.',
+      'Choose "Continue to Assess".'
+    ],
+    tips: [
+      'A choice outside the framework is marked "Not compliant with CDP Learning Framework". It is allowed, and it is recorded in the Design Document as a deviation to be decided.',
+      'Every persona needs at least one learning mode.'
+    ]
+  },
+  {
+    key: 'assess', group: 'Assess', title: 'Assessment Modes', screens: ['assess'],
+    what: 'Choose how each persona proves readiness. Each assessment mode comes with the evidence it produces and where that evidence comes from.',
+    steps: [
+      'For each persona, review the ticked assessment modes.',
+      'Tick or untick modes as needed. Up to three per level is advised.',
+      'Choose "Review readiness evidence".'
+    ],
+    tips: [
+      'Each persona needs at least one assessment mode.',
+      'Prefer modes whose evidence the platform already records, such as usage data.'
+    ]
+  },
+  {
+    key: 'evidence', group: 'Assess', title: 'Readiness Evidence', screens: ['evidence'],
+    what: 'See, per persona, the evidence to look for and its source. These measures feed the Effectiveness Tracking Plan.',
+    steps: [
+      'Read the table for each persona: assessment mode, level, readiness evidence and evidence source.',
+      'If something is missing, choose "Back to assessment modes" and adjust.',
+      'Choose "Confirm and create learning paths". You return to Design to build the paths.'
+    ],
+    tips: ['Nothing is typed on this screen. It is a check before the learning paths are built.']
+  },
+  {
+    key: 'upload', group: 'Create learning paths', title: 'Upload Activities', screens: ['upload'], extraShot: 'paste',
+    what: 'Bring in every system activity the platform has. The tool turns them into the content of each learning path.',
+    steps: [
+      'Choose "Download the template" and share it with the platform vendor to fill in. It has four columns: System module, Process, Activity, Platform role.',
+      'Choose the filled file, or drop it on the upload box. Excel (.xlsx) and CSV both work.',
+      'Check the message: it shows how many activities were read and lists any skipped rows.',
+      'Choose "Classify activities".'
+    ],
+    tips: [
+      'If the file cannot be read, for example because your organisation blocks uploads, choose "Paste the data instead". Copy the rows in your spreadsheet, click a cell in the sheet and press Ctrl + V. Thousands of rows are fine.',
+      'If your copy includes the header row, each column goes to the right place automatically.',
+      'Uploading an updated file keeps the choices you already made for unchanged rows.'
+    ]
+  },
+  {
+    key: 'classify', group: 'Create learning paths', title: 'Content Type and Proficiency', screens: ['classify'],
+    what: 'Each activity gets a content type, and the content type sets its proficiency. The tool classifies every row and shows its reason and confidence.',
+    steps: [
+      'Scan the table. The "Why" column explains each classification.',
+      'Use the filters "Needs review" and "Low confidence" to find rows worth checking.',
+      'Change the content type or proficiency of a row with its drop-down lists.',
+      'When no row needs review, choose "Map personas".'
+    ],
+    tips: [
+      'Judgement & Governance is Advanced, Practice & Observation is Proficient, Procedures is Essential.',
+      'Rows you change are marked "Changed by you" and listed under that filter.'
+    ]
+  },
+  {
+    key: 'map', group: 'Create learning paths', title: 'Map Personas to Activities', screens: ['map'],
+    what: 'Decide which activities each persona learns. You can map a whole platform role at once, or single activities.',
+    steps: [
+      'Read "Suggested mapping" and choose "Apply" or "Apply all" for the suggestions you agree with.',
+      'Under "By platform role", tick a role for a persona to map all of that role\'s activities.',
+      'Under "By activity", tick or untick single activities.',
+      'Resolve any activity that sits above a persona\'s level: remove it, lower it or accept it.',
+      'Choose "Generate learning paths".'
+    ],
+    tips: [
+      'Accepting an activity above the persona\'s level is recorded as a deviation in the Design Document.',
+      'Every persona needs at least one activity before paths can be generated.'
+    ]
+  },
+  {
+    key: 'paths', group: 'Create learning paths', title: 'Learning Paths', screens: ['paths', 'pathedit'],
+    what: 'Review one learning path per persona. Each path follows the six stages of the learning journey, with its modes, activities, minutes and dates.',
+    steps: [
+      'Choose a persona from the tabs.',
+      'Read the journey from left to right and check the total learning time.',
+      'Choose "Edit path" to change minutes, or to add and remove modes on the journey.',
+      'Tick the box under the path to mark it as reviewed. Repeat for each persona.',
+      'When every path is reviewed, continue to the Design Document hand-off.'
+    ],
+    tips: [
+      'Changing the mapping or the modes later regenerates the path, and it must be reviewed again.',
+      'Where Rafeeq is available, he can polish the wording and draft a lesson plan. Nothing changes until you accept.'
+    ]
+  },
+  {
+    key: 'handoff', group: 'Create learning paths', title: 'Design Document Hand-off', screens: ['handoff'],
+    what: 'Produce the Design Document and send it to the vendor. It brings together the Capability Architecture, the modes and every learning path.',
+    steps: [
+      'Complete any open items listed on the page, such as a decision for each deviation and the owner of the measurement hand-off.',
+      'Check the document in "Design Document preview".',
+      'Choose "Download Design Document", or "Save as PDF" and pick "Save as PDF" as the printer.',
+      'Choose "Send to vendor", check the draft email, then "Open draft in Outlook". Attach the downloaded document before sending.'
+    ],
+    tips: [
+      'If Outlook does not open, use "Copy email text" and paste it into a new email.',
+      'The document is rebuilt from your latest choices each time you download it.'
+    ]
+  },
+  {
+    key: 'dash', group: 'Around the tool', title: 'Dashboard and initiative lists', screens: ['dash', 'ongoing', 'done'],
+    what: 'The Dashboard shows where every initiative stands and the next step for each. Ongoing and Completed Initiatives list them all.',
+    steps: [
+      'On the Dashboard, choose "Continue initiative" to return to where you stopped.',
+      'Open "Ongoing Initiatives" or "Completed Initiatives" in the sidebar to see the full lists.',
+      'Search by initiative name, and open any initiative from its row.',
+      'To remove an initiative, choose "Delete" on its row and confirm.'
+    ],
+    tips: [
+      'A deleted initiative can be restored from "Recently deleted initiatives" for 90 days.',
+      'The bell at the top right lists initiatives that are past their due date.'
+    ]
+  },
+  {
+    key: 'rafeeq', group: 'Around the tool', title: 'Rafeeq, your AI companion', screens: [],
+    what: 'Rafeeq is the robot at the bottom right. On some steps he has a suggestion, such as sharper business outcomes or a second opinion on unsure activities. The tool works fully without him.',
+    steps: [
+      'Look for the number on the robot: it shows he has ideas for this step.',
+      'Click the robot to open his bubble, then choose the suggestion you want.',
+      'Read each suggestion and accept or dismiss it.',
+      'Drag the robot anywhere on the screen if he is in the way.'
+    ],
+    tips: [
+      'Nothing changes until you accept a suggestion.',
+      'After 30 seconds without activity he asks "Are you stuck?". Choose "No, thanks" to stop him asking on that step.',
+      'He appears only where an AI model is connected.'
+    ]
+  }
+];
+
+const helpFor = screen => HELP.find(h => h.screens.includes(screen)) || null;
+
+return { HELP_GROUPS, HELP, helpFor };
+})();
+
+// ---- js/ui/views/help.js ----
+__m["js/ui/views/help.js"] = (function () {
+// How to use: the full manual (sidebar → How to use) and the help tip that opens on each screen.
+const { esc, icon, each, when } = __m["js/ui/dom.js"];
+const { state, setUi, go } = __m["js/ui/store.js"];
+const { HELP, HELP_GROUPS, helpFor } = __m["js/rules/help.js"];
+const shot = (key, title) => `<figure class="help-shot"><img src="assets/help/${key}.webp" alt="The ${esc(title)} screen" loading="lazy" width="1000"></figure>`;
+const steps = h => `<ol class="help-steps">${each(h.steps, t => `<li>${esc(t)}</li>`)}</ol>`;
+const tips = h => when(h.tips && h.tips.length, () => `<div class="help-tips"><b>Good to know</b><ul>${each(h.tips, t => `<li>${esc(t)}</li>`)}</ul></div>`);
+
+function helpView() {
+  let n = 0;
+  return `<section class="card help-page">
+    <div class="stack" style="gap:6px"><span class="eyebrow">How to use</span><h2 class="h2">How to use the CDP Learning Accelerator</h2>
+      <p class="lead">A step-by-step guide to every screen. On any screen, the <b>Help</b> button at the top right opens the tips for that step.</p></div>
+    <div class="help-layout">
+      <nav class="help-toc" aria-label="Manual contents">${each(HELP_GROUPS, g => `<span class="tiny help-toc-group">${esc(g)}</span>${each(HELP.filter(h => h.group === g), h => `<button class="link" data-act="help-jump" data-key="${h.key}">${esc(h.title)}</button>`)}`)}</nav>
+      <div class="help-body">${each(HELP, h => `<article class="help-section" id="help-${h.key}">
+        <div class="row" style="gap:12px;flex-wrap:nowrap;align-items:flex-start"><span class="help-n">${++n}</span><div class="stack" style="gap:4px"><span class="tiny">${esc(h.group)}</span><h3 class="h3">${esc(h.title)}</h3></div></div>
+        <p>${esc(h.what)}</p>
+        ${shot(h.key, h.title)}
+        <b class="help-sub">What to do</b>${steps(h)}
+        ${when(h.extraShot, () => shot(h.extraShot, h.title + ' paste sheet'))}
+        ${tips(h)}
+      </article>`)}</div>
+    </div>
+  </section>`;
+}
+
+// The Help button in the top bar: shown on every screen that has a section in the manual.
+function helpButton(s) {
+  if (!helpFor(s.screen)) return '';
+  return `<button class="help-btn" data-act="help-toggle" aria-expanded="${!!s.ui.helpTip}" aria-controls="help-tip" title="Help for this step">${icon('help', 17)}<span>Help</span></button>`;
+}
+
+// The help tip: a side panel with the current screen's section. It stays open from step to step.
+function helpTip(s) {
+  const h = s.ui.helpTip && helpFor(s.screen);
+  if (!h) return '';
+  return `<aside class="help-tip" id="help-tip" aria-label="Help for ${esc(h.title)}">
+    <div class="help-tip-head">${icon('help', 18, '#66BEFF')}<div class="stack" style="gap:0;flex:1;min-width:0"><span class="tiny">Help for this step</span><b>${esc(h.title)}</b></div>
+      <button class="btn small ghost" data-act="help-toggle" aria-label="Close help">Close</button></div>
+    <div class="help-tip-body">
+      <p>${esc(h.what)}</p>
+      <b class="help-sub">What to do</b>${steps(h)}
+      ${tips(h)}
+      <button class="btn small ghost" data-act="help-open" data-key="${h.key}">${icon('doc', 14)} Open the full manual with screens</button>
+    </div>
+  </aside>`;
+}
+
+const jump = key => setTimeout(() => document.getElementById('help-' + key)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+
+const helpClicks = {
+  'help-toggle': () => setUi({ helpTip: !state.ui.helpTip }),
+  'help-jump': el => jump(el.dataset.key),
+  'help-open': el => { state.ui = { ...state.ui, helpTip: false }; go('help'); jump(el.dataset.key); }
+};
+
+function wireHelp(root) {
+  // A screen that cannot load (for example in a copy opened without the server) is left out.
+  root.addEventListener('error', e => { const f = e.target.closest && e.target.closest('.help-shot'); if (f) f.hidden = true; }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && state.ui.helpTip) setUi({ helpTip: false }); });
+}
+
+return { helpView, helpButton, helpTip, helpClicks, wireHelp };
+})();
+
 // ---- js/ui/views/shell.js ----
 __m["js/ui/views/shell.js"] = (function () {
 // App frame: sidebar, top bar, the five-phase stepper and each phase's step bar.
@@ -6208,11 +6540,13 @@ const { userMenu } = __m["js/ui/views/auth.js"];
 const { PHASES } = __m["js/rules/framework.js"];
 const { FLOW, gates, canOpen, phaseStates, summary } = __m["js/engine/initiative.js"];
 const { saveLabel } = __m["js/ui/store.js"];
+const { helpButton } = __m["js/ui/views/help.js"];
 const NAV = [
   { id: 'home', label: 'Home', icon: 'home', act: 'show-landing' },
   { id: 'dash', label: 'Dashboard', icon: 'layers' },
   { id: 'ongoing', label: 'Ongoing Initiatives', icon: 'clock' },
-  { id: 'done', label: 'Completed Initiatives', icon: 'check' }
+  { id: 'done', label: 'Completed Initiatives', icon: 'check' },
+  { id: 'help', label: 'How to use', icon: 'help' }
 ];
 
 // The brand arrow animates from page load. Every redraw passes the time since then as a negative
@@ -6220,7 +6554,7 @@ const NAV = [
 const BOOT = typeof performance !== 'undefined' ? performance.now() : 0;
 
 const TITLES = {
-  dash: 'Dashboard', ongoing: 'Ongoing Initiatives', done: 'Completed Initiatives', repo: 'Persona Profile',
+  help: 'How to use', dash: 'Dashboard', ongoing: 'Ongoing Initiatives', done: 'Completed Initiatives', repo: 'Persona Profile',
   needs: 'Business Needs', personas: 'Persona Selection', proficiency: 'Proficiency Level', capability: 'Capability Architecture',
   pathedit: 'Edit Learning Path', admin: 'Admin panel', password: 'Change password', approvals: 'Approvals', framework: 'Framework content',
   learning: 'Learning Modes', assess: 'Assessment Modes', evidence: 'Readiness Evidence',
@@ -6280,7 +6614,7 @@ function mobileNav(s) {
 
 function topbar(s, init) {
   const flow = FLOW.some(f => f.screen === s.screen) || s.screen === 'pathedit';
-  const crumb = flow && init ? `${esc(init.needs.name || 'New initiative')} · ${esc(phaseOf(s.screen === 'pathedit' ? 'paths' : s.screen))} · ${esc(TITLES[s.screen] || '')}` : (s.screen === 'dash' ? 'CDP Learning Accelerator · Dashboard' : ['admin', 'password', 'framework'].includes(s.screen) ? 'Account' : s.screen === 'approvals' ? 'Approvals' : 'Initiatives');
+  const crumb = flow && init ? `${esc(init.needs.name || 'New initiative')} · ${esc(phaseOf(s.screen === 'pathedit' ? 'paths' : s.screen))} · ${esc(TITLES[s.screen] || '')}` : (s.screen === 'dash' ? 'CDP Learning Accelerator · Dashboard' : ['admin', 'password', 'framework'].includes(s.screen) ? 'Account' : s.screen === 'approvals' ? 'Approvals' : s.screen === 'help' ? 'CDP Learning Accelerator · Manual' : 'Initiatives');
   return `<header class="topbar">
     <div class="topbar-left">
       ${when(s.screen !== 'dash', `<button class="btn ghost small" data-act="back" aria-label="Back to the previous page">${icon('back', 15)}<span>Back</span></button>`)}
@@ -6289,6 +6623,7 @@ function topbar(s, init) {
     <div class="row">
       ${when(flow && init, () => { const l = saveLabel(init); return `<span class="save-chip" id="save-chip" data-state="${l.state}" role="status"><i></i><span>${esc(l.text)}</span></span>`; })}
       ${when(flow && init, () => `<span class="progress-chip">Framework progress <b class="tabular">${summary(init).pct}%</b></span>`)}
+      ${helpButton(s)}
       ${bell(s)}
       ${userMenu(s)}
     </div>
@@ -8363,6 +8698,7 @@ const { homeView, listView } = __m["js/ui/views/home.js"];
 const { needsView, personasView, proficiencyView, capabilityView, repoView } = __m["js/ui/views/define.js"];
 const { learningView, assessView, evidenceView } = __m["js/ui/views/modes.js"];
 const { wirePasteSheet } = __m["js/ui/pasteSheet.js"];
+const { helpView, helpTip, helpClicks, wireHelp } = __m["js/ui/views/help.js"];
 const { uploadView, classifyView, mapView, pathsView, pathEditView } = __m["js/ui/views/paths.js"];
 const { handoffView } = __m["js/ui/views/handoff.js"];
 const { canOpen } = __m["js/engine/initiative.js"];
@@ -8383,7 +8719,7 @@ const { frameworkView } = __m["js/ui/views/framework.js"];
 const { frameworkClicks, frameworkInputs, frameworkChanges, frameworkSubmits, loadFramework } = __m["js/ui/frameworkActions.js"];
 const { loadCurrentCatalog, syncCatalog, catalogOn } = __m["js/ui/catalogRuntime.js"];
 const VIEWS = {
-  dash: homeView, ongoing: listView, done: listView, repo: repoView,
+  help: helpView, dash: homeView, ongoing: listView, done: listView, repo: repoView,
   needs: needsView, personas: personasView, proficiency: proficiencyView, capability: capabilityView,
   learning: learningView, assess: assessView, evidence: evidenceView,
   upload: uploadView, classify: classifyView, map: mapView, paths: pathsView, pathedit: pathEditView, handoff: handoffView,
@@ -8472,12 +8808,13 @@ function paint(s) {
   shownScreen = s.screen;
   const a = document.activeElement, focusId = a && a.id, sel = focusId && 'selectionStart' in a ? [a.selectionStart, a.selectionEnd] : null;
   resetOffers();
-  const scrollers = [...root.querySelectorAll('.table-wrap, .paper-wrap, .journey, .rq-bubble-body')].map(x => x.scrollTop + ':' + x.scrollLeft);
+  const scrollers = [...root.querySelectorAll('.table-wrap, .paper-wrap, .journey, .rq-bubble-body, .help-tip-body')].map(x => x.scrollTop + ':' + x.scrollLeft);
   root.innerHTML = `<div class="app">${sidebar(s)}<div class="main-col">${mobileNav(s)}${topbar(s, active())}<main id="main" class="${entering ? 'enter' : ''}">${view(s)}</main></div></div>
     ${rafiqDock(s)}
     ${askPanel(s)}
+    ${helpTip(s)}
     ${s.toast ? `<div class="toast" role="status">${esc(s.toast)}</div>` : ''}`;
-  [...root.querySelectorAll('.table-wrap, .paper-wrap, .journey, .rq-bubble-body')].forEach((x, i) => { const v = scrollers[i]; if (v) { const [t, l] = v.split(':'); x.scrollTop = +t; x.scrollLeft = +l; } });
+  [...root.querySelectorAll('.table-wrap, .paper-wrap, .journey, .rq-bubble-body, .help-tip-body')].forEach((x, i) => { const v = scrollers[i]; if (v) { const [t, l] = v.split(':'); x.scrollTop = +t; x.scrollLeft = +l; } });
   applyPermissions(root);
   wireJourneys(root);
   syncFab(s);
@@ -8568,6 +8905,8 @@ root.addEventListener('drop', e => {
 });
 
 wirePasteSheet(root);
+wireHelp(root);
+Object.assign(clicks, helpClicks);
 
 // Forms (sign-in, passwords, admin panel) are handled in script.
 root.addEventListener('submit', e => {

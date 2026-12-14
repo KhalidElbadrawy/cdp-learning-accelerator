@@ -65,7 +65,10 @@ const FAKE = () => {
   });
   await page.addInitScript(FAKE);
   await page.addInitScript(() => { try { localStorage.setItem('cdp-tour-done', '1'); } catch (e) { /* no storage */ } });
-  const shot = async n => page.screenshot({ path: path.join(OUT, n + '.png'), fullPage: true });
+  // Toasts are hidden in screenshots: the manual's screens (tools/help-shots.py) are made from these.
+  const shot = async n => {
+    await page.addStyleTag({ content: '.toast{visibility:hidden!important}' }).then(async t => { await page.screenshot({ path: path.join(OUT, n + '.png'), fullPage: true }); await t.evaluate(e => e.remove()); });
+  };
   const click = async (sel, opts) => { await page.click(sel, opts); await page.waitForTimeout(120); };
   const step = async (name, fn) => { try { await fn(); console.log('ok  ', name); } catch (e) { console.log('FAIL', name, e.message.split('\n')[0]); process.exitCode = 1; await shot('fail-' + name.replace(/\W+/g, '-')); throw e; } };
 
@@ -118,7 +121,7 @@ const FAKE = () => {
       await click('button:has-text("Continue to Assess")');
     });
     await step('assessment', async () => { await page.waitForSelector('text=Select Assessment Modes'); await click('button:has-text("Browse") >> nth=0'); await shot('07-assess'); await click('button:has-text("Review readiness evidence")'); });
-    await step('evidence', async () => { await page.waitForSelector('text=Assessment Modes and Readiness Evidence'); await click('button:has-text("Confirm and create learning paths")'); await page.waitForSelector('text=Upload the system activities'); });
+    await step('evidence', async () => { await page.waitForSelector('text=Assessment Modes and Readiness Evidence'); await shot('07b-evidence'); await click('button:has-text("Confirm and create learning paths")'); await page.waitForSelector('text=Upload the system activities'); });
     await step('template download', async () => { await click('button:has-text("Download the template")'); await page.waitForTimeout(1500); });
     await step('upload transactions', async () => {
       const csv = 'System module,Process,Transaction,Platform role\nProcurement,Purchase to pay,Approve Purchase Order,Budget Approver\nProcurement,Purchase to pay,Create Purchase Requisition,Requester\nProcurement,Sourcing,Evaluate Supplier Bid Response,Procurement Officer\nFinance,Budgeting,Budget Preparation,Finance Planner\nHR,Performance,Performance Calibration,Line Manager\nHR,Performance,Request Feedback,Employee\nHR,Performance,Schedule Check-In,Line Manager\nHR,Talent,Create Individual Development Plan,Employee\nCMS,Publishing,Publish web page,Requester\nCMS,Publishing,Publish web page,Requester\n';
@@ -139,6 +142,17 @@ const FAKE = () => {
       if (await page.$('#paste-sheet')) throw new Error('paste sheet still open');
       await page.setInputFiles('#tx-file', { name: 'transactions.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
       await page.waitForSelector('text=9 activities read');
+      // Help: the tip for this step, then the full manual with its screens, then back.
+      await click('.help-btn');
+      await page.waitForSelector('#help-tip >> text=Upload Activities');
+      await shot('08-help-tip');
+      await click('[data-act="help-open"]');
+      await page.waitForSelector('#help-upload');
+      await page.waitForFunction(() => { const i = document.querySelector('#help-upload img'); return i && i.complete && i.naturalWidth === 1000; });
+      if (await page.$('#help-tip')) throw new Error('help tip still open on the manual');
+      await shot('08-help-manual');
+      await click('button:has-text("Back")');
+      await page.waitForSelector('text=Upload the system activities');
       await shot('08-upload');
       await click('button:has-text("Classify activities")');
     });

@@ -4,12 +4,14 @@ import { userMenu } from './auth.js';
 import { PHASES } from '../../rules/framework.js';
 import { FLOW, gates, canOpen, phaseStates, summary } from '../../engine/initiative.js';
 import { saveLabel } from '../store.js';
+import { helpButton } from './help.js';
 
 const NAV = [
   { id: 'home', label: 'Home', icon: 'home', act: 'show-landing' },
   { id: 'dash', label: 'Dashboard', icon: 'layers' },
   { id: 'ongoing', label: 'Ongoing Initiatives', icon: 'clock' },
-  { id: 'done', label: 'Completed Initiatives', icon: 'check' }
+  { id: 'done', label: 'Completed Initiatives', icon: 'check' },
+  { id: 'help', label: 'How to use', icon: 'help' }
 ];
 
 // The brand arrow animates from page load. Every redraw passes the time since then as a negative
@@ -17,7 +19,7 @@ const NAV = [
 const BOOT = typeof performance !== 'undefined' ? performance.now() : 0;
 
 export const TITLES = {
-  dash: 'Dashboard', ongoing: 'Ongoing Initiatives', done: 'Completed Initiatives', repo: 'Persona Profile',
+  help: 'How to use', dash: 'Dashboard', ongoing: 'Ongoing Initiatives', done: 'Completed Initiatives', repo: 'Persona Profile',
   needs: 'Business Needs', personas: 'Persona Selection', proficiency: 'Proficiency Level', capability: 'Capability Architecture',
   pathedit: 'Edit Learning Path', admin: 'Admin panel', password: 'Change password', approvals: 'Approvals', framework: 'Framework content',
   learning: 'Learning Modes', assess: 'Assessment Modes', evidence: 'Readiness Evidence',
@@ -77,7 +79,7 @@ export function mobileNav(s) {
 
 export function topbar(s, init) {
   const flow = FLOW.some(f => f.screen === s.screen) || s.screen === 'pathedit';
-  const crumb = flow && init ? `${esc(init.needs.name || 'New initiative')} · ${esc(phaseOf(s.screen === 'pathedit' ? 'paths' : s.screen))} · ${esc(TITLES[s.screen] || '')}` : (s.screen === 'dash' ? 'CDP Learning Accelerator · Dashboard' : ['admin', 'password', 'framework'].includes(s.screen) ? 'Account' : s.screen === 'approvals' ? 'Approvals' : 'Initiatives');
+  const crumb = flow && init ? `${esc(init.needs.name || 'New initiative')} · ${esc(phaseOf(s.screen === 'pathedit' ? 'paths' : s.screen))} · ${esc(TITLES[s.screen] || '')}` : (s.screen === 'dash' ? 'CDP Learning Accelerator · Dashboard' : ['admin', 'password', 'framework'].includes(s.screen) ? 'Account' : s.screen === 'approvals' ? 'Approvals' : s.screen === 'help' ? 'CDP Learning Accelerator · Manual' : 'Initiatives');
   return `<header class="topbar">
     <div class="topbar-left">
       ${when(s.screen !== 'dash', `<button class="btn ghost small" data-act="back" aria-label="Back to the previous page">${icon('back', 15)}<span>Back</span></button>`)}
@@ -86,6 +88,7 @@ export function topbar(s, init) {
     <div class="row">
       ${when(flow && init, () => { const l = saveLabel(init); return `<span class="save-chip" id="save-chip" data-state="${l.state}" role="status"><i></i><span>${esc(l.text)}</span></span>`; })}
       ${when(flow && init, () => `<span class="progress-chip">Framework progress <b class="tabular">${summary(init).pct}%</b></span>`)}
+      ${helpButton(s)}
       ${bell(s)}
       ${userMenu(s)}
     </div>
