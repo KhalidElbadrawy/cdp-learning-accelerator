@@ -234,3 +234,15 @@ Ownership of these sits with the current owner and has to be transferred or re-c
 - The Render account (web service, database, environment values)
 - The GoDaddy domain `cdplearningaccelerator.com`
 - The Anthropic API key
+
+## Contingency workbook
+
+If the tool cannot be reached, the same framework can be worked through in Excel:
+`docs/contingency/CDP-Learning-Accelerator-contingency.xlsx`. It covers every step up to the Design
+Document with formulas only (no macros). Rafeeq is not part of it, so lesson plans are written by hand.
+
+- Rebuild it after any change to the framework rules: `python3 tools/contingency-workbook.py`
+  (needs Python 3 with `openpyxl`, and Node).
+- Check it against the tool's engine: `python3 tools/contingency-check.py` (also needs LibreOffice).
+  It fills a test scenario, recalculates, and compares classifications, levels and learning-path minutes.
+- Keep a copy outside the tool (shared drive), since it is needed exactly when the tool is down.
